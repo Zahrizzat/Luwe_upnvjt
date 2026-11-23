@@ -13,7 +13,9 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _emailNpmCtrl = TextEditingController(text: 'hafidz@student.upnjatim.ac.id');
+  final _emailNpmCtrl = TextEditingController(
+    text: 'hafidz@student.upnjatim.ac.id',
+  );
   final _passwordCtrl = TextEditingController(text: 'password123');
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -78,9 +80,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dbConnected = widget.state.isDbConnected;
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        final dbConnected = widget.state.isDbConnected;
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppColors.canvas,
       body: Center(
         child: SingleChildScrollView(
@@ -138,7 +143,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       if (Navigator.canPop(context))
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 22, color: AppColors.textMuted),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            size: 22,
+                            color: AppColors.textMuted,
+                          ),
                           onPressed: () => Navigator.pop(context),
                         )
                       else
@@ -168,12 +177,19 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Database Connection Badge
                   Center(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: dbConnected ? const Color(0xFFE8F5E9) : const Color(0xFFFFF3E0),
+                        color: dbConnected
+                            ? const Color(0xFFE8F5E9)
+                            : const Color(0xFFFFF3E0),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: dbConnected ? const Color(0xFFA5D6A7) : const Color(0xFFFFCC80),
+                          color: dbConnected
+                              ? const Color(0xFFA5D6A7)
+                              : const Color(0xFFFFCC80),
                         ),
                       ),
                       child: Row(
@@ -182,15 +198,21 @@ class _LoginScreenState extends State<LoginScreen> {
                           Icon(
                             Icons.circle,
                             size: 8,
-                            color: dbConnected ? const Color(0xFF2E7D32) : const Color(0xFFEF6C00),
+                            color: dbConnected
+                                ? const Color(0xFF2E7D32)
+                                : const Color(0xFFEF6C00),
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            dbConnected ? 'Database luwe_db Terhubung' : 'Mode Offline Mock',
+                            dbConnected
+                                ? 'Database luwe_app_db Terhubung'
+                                : 'Mode Offline Mock',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: dbConnected ? const Color(0xFF2E7D32) : const Color(0xFFEF6C00),
+                              color: dbConnected
+                                  ? const Color(0xFF2E7D32)
+                                  : const Color(0xFFEF6C00),
                             ),
                           ),
                         ],
@@ -206,16 +228,26 @@ class _LoginScreenState extends State<LoginScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.errorLight,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                        border: Border.all(
+                          color: AppColors.error.withValues(alpha: 0.3),
+                        ),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.error),
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            size: 18,
+                            color: AppColors.error,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(fontSize: 12, color: AppColors.error, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.error,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
@@ -227,7 +259,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Email or NPM Field
                   const Text(
                     'Email Kampus atau NPM',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
@@ -242,7 +278,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Password Field
                   const Text(
                     'Kata Sandi (Password)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
@@ -250,13 +290,20 @@ class _LoginScreenState extends State<LoginScreen> {
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
                       hintText: 'Masukkan kata sandi akun',
-                      prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                      prefixIcon: const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 20,
+                      ),
                       suffixIcon: IconButton(
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
                           size: 20,
                         ),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
                       ),
                     ),
                   ),
@@ -267,17 +314,25 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _isLoading ? null : _handleLogin,
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: _isLoading
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                           )
                         : const Text(
                             'Masuk Sekarang',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                   ),
                   const SizedBox(height: 16),
@@ -288,14 +343,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       const Text(
                         'Belum memiliki akun? ',
-                        style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                       InkWell(
                         onTap: () async {
                           final navigator = Navigator.of(context);
                           await navigator.push(
                             MaterialPageRoute(
-                              builder: (ctx) => RegisterScreen(state: widget.state),
+                              builder: (ctx) =>
+                                  RegisterScreen(state: widget.state),
                             ),
                           );
                           if (!mounted) return;
@@ -322,7 +381,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Text(
                     'ATAU MASUK CEPAT DENGAN AKUN DEMO:',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textLight, letterSpacing: 0.5),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textLight,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
@@ -336,10 +400,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _isLoading ? null : _loginAsDemoSeller,
-                    icon: const Icon(Icons.storefront_rounded, size: 16, color: AppColors.primaryOrange),
+                    icon: const Icon(
+                      Icons.storefront_rounded,
+                      size: 16,
+                      color: AppColors.primaryOrange,
+                    ),
                     label: const Text(
                       'Login Cepat: Penjual (Adistya)',
-                      style: TextStyle(color: AppColors.accentOrange, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        color: AppColors.accentOrange,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: AppColors.primaryOrange),
@@ -352,6 +423,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+      },
     );
   }
 }

@@ -55,11 +55,14 @@ class AppSidebar extends StatelessWidget {
       AuthGuardDialog.requireAuth(
         context,
         state,
-        message: 'Masuk ke akun Luwe kamu untuk mendaftarkan dan mengajukan verifikasi stan kuliner.',
+        message:
+            'Masuk ke akun Luwe kamu untuk mendaftarkan dan mengajukan verifikasi stan kuliner.',
         onAuthenticated: () {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (ctx) => StoreVerificationScreen(state: state)),
+            MaterialPageRoute(
+              builder: (ctx) => StoreVerificationScreen(state: state),
+            ),
           );
         },
       );
@@ -68,7 +71,9 @@ class AppSidebar extends StatelessWidget {
 
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (ctx) => StoreVerificationScreen(state: state)),
+      MaterialPageRoute(
+        builder: (ctx) => StoreVerificationScreen(state: state),
+      ),
     );
   }
 
@@ -113,7 +118,10 @@ class AppSidebar extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.cream,
                               borderRadius: BorderRadius.circular(6),
@@ -178,9 +186,14 @@ class AppSidebar extends StatelessWidget {
                           onTap: () => state.toggleUserRole(),
                           borderRadius: BorderRadius.circular(6),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2.5,
+                            ),
                             decoration: BoxDecoration(
-                              color: isBuyer ? AppColors.cream : AppColors.primaryLight,
+                              color: isBuyer
+                                  ? AppColors.cream
+                                  : AppColors.primaryLight,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -188,7 +201,9 @@ class AppSidebar extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
-                                color: isBuyer ? AppColors.accentOrange : AppColors.primary,
+                                color: isBuyer
+                                    ? AppColors.accentOrange
+                                    : AppColors.primary,
                               ),
                             ),
                           ),
@@ -198,29 +213,40 @@ class AppSidebar extends StatelessWidget {
                           onTap: () => _openStoreVerification(context),
                           borderRadius: BorderRadius.circular(6),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2.5,
+                            ),
                             decoration: BoxDecoration(
-                              color: user.verificationStatus == StoreVerificationStatus.pending
+                              color:
+                                  user.verificationStatus ==
+                                      StoreVerificationStatus.pending
                                   ? const Color(0xFFFFF8E1)
-                                  : user.verificationStatus == StoreVerificationStatus.rejected
-                                      ? const Color(0xFFFFEBEE)
-                                      : AppColors.primaryLight,
+                                  : user.verificationStatus ==
+                                        StoreVerificationStatus.rejected
+                                  ? const Color(0xFFFFEBEE)
+                                  : AppColors.primaryLight,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              user.verificationStatus == StoreVerificationStatus.pending
+                              user.verificationStatus ==
+                                      StoreVerificationStatus.pending
                                   ? 'Menunggu Verifikasi'
-                                  : user.verificationStatus == StoreVerificationStatus.rejected
-                                      ? 'Ditolak (Cek)'
-                                      : 'Mulai Berjualan',
+                                  : user.verificationStatus ==
+                                        StoreVerificationStatus.rejected
+                                  ? 'Ditolak (Cek)'
+                                  : 'Mulai Berjualan',
                               style: TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
-                                color: user.verificationStatus == StoreVerificationStatus.pending
+                                color:
+                                    user.verificationStatus ==
+                                        StoreVerificationStatus.pending
                                     ? const Color(0xFFFFA000)
-                                    : user.verificationStatus == StoreVerificationStatus.rejected
-                                        ? AppColors.error
-                                        : AppColors.primary,
+                                    : user.verificationStatus ==
+                                          StoreVerificationStatus.rejected
+                                    ? AppColors.error
+                                    : AppColors.primary,
                               ),
                             ),
                           ),
@@ -230,7 +256,10 @@ class AppSidebar extends StatelessWidget {
                         onTap: () => _openLoginModal(context),
                         borderRadius: BorderRadius.circular(6),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2.5,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.primaryLight,
                             borderRadius: BorderRadius.circular(6),
@@ -254,17 +283,23 @@ class AppSidebar extends StatelessWidget {
                     Icon(
                       !isLoggedIn
                           ? Icons.person_outline_rounded
-                          : (isBuyer ? Icons.school_rounded : Icons.storefront_rounded),
+                          : (isBuyer
+                                ? Icons.school_rounded
+                                : Icons.storefront_rounded),
                       size: 16,
                       color: !isLoggedIn
                           ? AppColors.textMuted
-                          : (isBuyer ? AppColors.primary : AppColors.secondaryRed),
+                          : (isBuyer
+                                ? AppColors.primary
+                                : AppColors.secondaryRed),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       !isLoggedIn
                           ? 'Tamu (Guest)'
-                          : (isBuyer ? 'Mahasiswa / Pembeli' : 'Penjual / Merchant F&B'),
+                          : (isBuyer
+                                ? 'Mahasiswa / Pembeli'
+                                : 'Penjual / Merchant F&B'),
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -314,19 +349,25 @@ class AppSidebar extends StatelessWidget {
                         icon: Icons.receipt_long_outlined,
                         activeIcon: Icons.receipt_long_rounded,
                         label: 'Pesanan Saya',
-                        badge: isLoggedIn && state.orders.isNotEmpty ? '${state.orders.length}' : null,
+                        badge: isLoggedIn && state.orders.isNotEmpty
+                            ? '${state.orders.length}'
+                            : null,
                         requiresAuth: true,
-                        authMessage: 'Masuk ke akun Luwe kamu untuk melihat daftar dan status pesanan kuliner.',
+                        authMessage:
+                            'Masuk ke akun Luwe kamu untuk melihat daftar dan status pesanan kuliner.',
                       ),
                       _buildNavItem(
                         index: 3,
                         icon: Icons.chat_bubble_outline_rounded,
                         activeIcon: Icons.chat_bubble_rounded,
                         label: 'Direct Message',
-                        badge: isLoggedIn && state.totalUnreadMessages > 0 ? '${state.totalUnreadMessages}' : null,
+                        badge: isLoggedIn && state.totalUnreadMessages > 0
+                            ? '${state.totalUnreadMessages}'
+                            : null,
                         badgeColor: AppColors.primaryRed,
                         requiresAuth: true,
-                        authMessage: 'Masuk ke akun LuWe! kamu untuk membuka Direct Message.',
+                        authMessage:
+                            'Masuk ke akun LuWe! kamu untuk membuka Direct Message.',
                       ),
                       _buildNavItem(
                         index: 4,
@@ -354,16 +395,28 @@ class AppSidebar extends StatelessWidget {
                         icon: Icons.shopping_bag_outlined,
                         activeIcon: Icons.shopping_bag_rounded,
                         label: 'Pesanan Masuk',
-                        badge: state.activeSellerOrders.isNotEmpty ? '${state.activeSellerOrders.length} Baru' : '0',
-                        badgeColor: state.activeSellerOrders.isNotEmpty ? AppColors.primary : const Color(0xFF94A3B8),
+                        badge: state.activeSellerOrders.isNotEmpty
+                            ? '${state.activeSellerOrders.length} Baru'
+                            : '0',
+                        badgeColor: state.activeSellerOrders.isNotEmpty
+                            ? AppColors.primary
+                            : const Color(0xFF94A3B8),
                       ),
                       _buildNavItem(
                         index: 3,
                         icon: Icons.chat_bubble_outline_rounded,
                         activeIcon: Icons.chat_bubble_rounded,
                         label: 'Direct Message',
-                        badge: state.totalUnreadMessages > 0 ? '${state.totalUnreadMessages}' : null,
+                        badge: state.totalUnreadMessages > 0
+                            ? '${state.totalUnreadMessages}'
+                            : null,
                         badgeColor: AppColors.primaryRed,
+                      ),
+                      _buildNavItem(
+                        index: 4,
+                        icon: Icons.insights_outlined,
+                        activeIcon: Icons.insights_rounded,
+                        label: 'Data Reporting',
                       ),
                     ],
             ),
@@ -401,7 +454,9 @@ class AppSidebar extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              user.npm.isNotEmpty ? 'NPM: ${user.npm}' : user.email,
+                              user.npm.isNotEmpty
+                                  ? 'NPM: ${user.npm}'
+                                  : user.email,
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textMuted,
@@ -413,7 +468,11 @@ class AppSidebar extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.logout_rounded, size: 18, color: AppColors.error),
+                        icon: const Icon(
+                          Icons.logout_rounded,
+                          size: 18,
+                          color: AppColors.error,
+                        ),
                         tooltip: 'Keluar dari Akun',
                         onPressed: () => state.logout(),
                       ),
@@ -424,7 +483,11 @@ class AppSidebar extends StatelessWidget {
                       CircleAvatar(
                         radius: 18,
                         backgroundColor: AppColors.surfaceMuted,
-                        child: const Icon(Icons.person_rounded, size: 20, color: AppColors.textMuted),
+                        child: const Icon(
+                          Icons.person_rounded,
+                          size: 20,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       const Expanded(
@@ -450,12 +513,20 @@ class AppSidebar extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.person_add_rounded, size: 18, color: AppColors.primaryOrange),
+                        icon: const Icon(
+                          Icons.person_add_rounded,
+                          size: 18,
+                          color: AppColors.primaryOrange,
+                        ),
                         tooltip: 'Daftar Akun Baru',
                         onPressed: () => _openRegisterModal(context),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.login_rounded, size: 18, color: AppColors.primary),
+                        icon: const Icon(
+                          Icons.login_rounded,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
                         tooltip: 'Masuk ke Akun',
                         onPressed: () => _openLoginModal(context),
                       ),
@@ -504,7 +575,10 @@ class AppSidebar extends StatelessWidget {
             ),
             trailing: badge != null
                 ? Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: badgeColor ?? AppColors.surfaceMuted,
                       borderRadius: BorderRadius.circular(10),
@@ -514,7 +588,9 @@ class AppSidebar extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: badgeColor != null ? Colors.white : AppColors.textSecondary,
+                        color: badgeColor != null
+                            ? Colors.white
+                            : AppColors.textSecondary,
                       ),
                     ),
                   )
@@ -524,7 +600,9 @@ class AppSidebar extends StatelessWidget {
                 AuthGuardDialog.requireAuth(
                   context,
                   state,
-                  message: authMessage ?? 'Masuk ke akun Luwe kamu untuk melanjutkan.',
+                  message:
+                      authMessage ??
+                      'Masuk ke akun Luwe kamu untuk melanjutkan.',
                   onAuthenticated: () => onTabSelected(index),
                 );
               } else {

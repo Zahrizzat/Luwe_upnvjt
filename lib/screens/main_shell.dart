@@ -15,6 +15,7 @@ import 'common/direct_message_screen.dart';
 import 'seller/seller_dashboard_screen.dart';
 import 'seller/seller_menu_screen.dart';
 import 'seller/seller_orders_screen.dart';
+import 'seller/data_reporting_screen.dart';
 
 class MainShell extends StatefulWidget {
   final AppState state;
@@ -68,6 +69,9 @@ class _MainShellState extends State<MainShell> {
         case 3:
           currentBody = DirectMessageScreen(state: state);
           break;
+        case 4:
+          currentBody = DataReportingScreen(state: state);
+          break;
         default:
           currentBody = SellerDashboardScreen(state: state);
       }
@@ -102,7 +106,9 @@ class _MainShellState extends State<MainShell> {
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: KeyedSubtree(
-                      key: ValueKey('${isBuyer ? "buyer" : "seller"}_${state.currentTabIndex}'),
+                      key: ValueKey(
+                        '${isBuyer ? "buyer" : "seller"}_${state.currentTabIndex}',
+                      ),
                       child: currentBody,
                     ),
                   ),

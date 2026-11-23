@@ -12,6 +12,7 @@ import '../models/conversation_model.dart';
 import '../models/chat_message_model.dart';
 import '../models/store_model.dart';
 import '../models/product_rating_model.dart';
+import '../models/reporting_model.dart';
 
 class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
@@ -24,6 +25,8 @@ class DatabaseService {
   MySQLConnection? get connection => _conn;
   bool _isConnected = false;
   bool get isConnected => _isConnected;
+  String? _lastConnectionError;
+  String? get lastConnectionError => _lastConnectionError;
 
   Future<void> resetTestState() async {
     _initMockConversationsAndMessages();
@@ -32,16 +35,34 @@ class DatabaseService {
       if (!ok) return;
     }
     try {
-      await _conn!.execute("UPDATE users SET role = 'pembeli' WHERE email = 'hafidz@student.upnjatim.ac.id'");
-      await _conn!.execute("UPDATE stores SET store_status = 'buka' WHERE store_id = 1");
+      await _conn!.execute(
+        "UPDATE users SET role = 'pembeli' WHERE email = 'hafidz@student.upnjatim.ac.id'",
+      );
+      await _conn!.execute(
+        "UPDATE stores SET store_status = 'buka' WHERE store_id = 1",
+      );
       await _conn!.execute("DELETE FROM store_withdrawals WHERE seller_id = 2");
-      await _conn!.execute("UPDATE products SET price = 15000, product_name = 'Ayam Geprek Sambal Bawang UPNVJT', stock_quantity = 25, availability = 'tersedia' WHERE product_id = 1");
-      await _conn!.execute("DELETE FROM products WHERE product_name = 'Roti Panggang Khas FEB' OR slug LIKE '%roti-panggang%'");
-      await _conn!.execute("DELETE FROM stores WHERE store_name LIKE '%Tester%' OR store_name LIKE '%Rizky Baru%'");
-      await _conn!.execute("DELETE FROM messages WHERE conversation_id > 1 OR order_id LIKE 'ORD-TEST-%'");
-      await _conn!.execute("DELETE FROM conversations WHERE conversation_id > 1 OR order_id LIKE 'ORD-TEST-%'");
-      await _conn!.execute("DELETE FROM messages WHERE conversation_id = 1 AND message_id > 2");
-      await _conn!.execute("UPDATE conversations SET last_message = 'Halo kak! Mau tanya apakah ayam geprek sambal bawang masih ready?', last_message_at = CURRENT_TIMESTAMP, order_id = 'ORD-20261017-001' WHERE conversation_id = 1");
+      await _conn!.execute(
+        "UPDATE products SET price = 15000, product_name = 'Ayam Geprek Sambal Bawang UPNVJT', stock_quantity = 25, availability = 'tersedia' WHERE product_id = 1",
+      );
+      await _conn!.execute(
+        "DELETE FROM products WHERE product_name = 'Roti Panggang Khas FEB' OR slug LIKE '%roti-panggang%'",
+      );
+      await _conn!.execute(
+        "DELETE FROM stores WHERE store_name LIKE '%Tester%' OR store_name LIKE '%Rizky Baru%'",
+      );
+      await _conn!.execute(
+        "DELETE FROM messages WHERE conversation_id > 1 OR order_id LIKE 'ORD-TEST-%'",
+      );
+      await _conn!.execute(
+        "DELETE FROM conversations WHERE conversation_id > 1 OR order_id LIKE 'ORD-TEST-%'",
+      );
+      await _conn!.execute(
+        "DELETE FROM messages WHERE conversation_id = 1 AND message_id > 2",
+      );
+      await _conn!.execute(
+        "UPDATE conversations SET last_message = 'Halo kak! Mau tanya apakah ayam geprek sambal bawang masih ready?', last_message_at = CURRENT_TIMESTAMP, order_id = 'ORD-20261017-001' WHERE conversation_id = 1",
+      );
     } catch (_) {}
   }
 
@@ -51,59 +72,53 @@ class DatabaseService {
   }
 
   Future<bool> connect() async {
-    try {
-      if (_conn != null && _conn!.connected) {
-        return true;
-      }
-      _conn = await MySQLConnection.createConnection(
-        host: '127.0.0.1',
-        port: 3306,
-        userName: 'luwe',
-        password: 'luwe123',
-        databaseName: 'luwe_db',
-        secure: false,
-      );
-      await _conn!.connect();
+    if (kIsWeb) {
+      _isConnected = false;
+      _lastConnectionError =
+          'Target Web (Chrome/Edge) tidak mendukung koneksi TCP MySQL langsung. Jalankan aplikasi di target Windows Desktop (flutter run -d windows).';
+      return false;
+    }
+
+    if (_conn != null && _conn!.connected) {
       _isConnected = true;
-      await _migrateTables();
-      await seedInitialDataIfEmpty();
+      _lastConnectionError = null;
       return true;
-    } catch (_) {
+    }
+
+    final attempts = <({String user, String password})>[
+      (user: 'luwe', password: 'luwe123'),
+      (user: 'root', password: ''),
+      (user: 'root', password: 'root'),
+    ];
+
+    Object? lastErr;
+    for (final cred in attempts) {
       try {
         _conn = await MySQLConnection.createConnection(
           host: '127.0.0.1',
           port: 3306,
-          userName: 'root',
-          password: '',
-          databaseName: 'luwe_db',
+          userName: cred.user,
+          password: cred.password,
+          databaseName: 'luwe_app_db',
           secure: false,
         );
         await _conn!.connect();
         _isConnected = true;
+        _lastConnectionError = null;
         await _migrateTables();
         await seedInitialDataIfEmpty();
         return true;
-      } catch (_) {
-        try {
-          _conn = await MySQLConnection.createConnection(
-            host: '127.0.0.1',
-            port: 3306,
-            userName: 'root',
-            password: 'root',
-            databaseName: 'luwe_db',
-            secure: false,
-          );
-          await _conn!.connect();
-          _isConnected = true;
-          await _migrateTables();
-          await seedInitialDataIfEmpty();
-          return true;
-        } catch (_) {
-          _isConnected = false;
-          return false;
-        }
+      } catch (e) {
+        lastErr = e;
+        debugPrint(
+          '[DatabaseService] Gagal koneksi (${cred.user}@luwe_app_db): $e',
+        );
       }
     }
+
+    _isConnected = false;
+    _lastConnectionError = lastErr?.toString();
+    return false;
   }
 
   Future<void> _migrateTables() async {
@@ -130,41 +145,65 @@ class DatabaseService {
       final colRes = await _conn!.execute(
         "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'store_withdrawals'",
       );
-      final existingCols = colRes.rows.map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '').toSet();
+      final existingCols = colRes.rows
+          .map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '')
+          .toSet();
 
       if (!existingCols.contains('gross_amount')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN gross_amount DECIMAL(12,2) DEFAULT NULL AFTER amount');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN gross_amount DECIMAL(12,2) DEFAULT NULL AFTER amount',
+        );
       }
       if (!existingCols.contains('tax_fee')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN tax_fee DECIMAL(12,2) DEFAULT 0 AFTER gross_amount');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN tax_fee DECIMAL(12,2) DEFAULT 0 AFTER gross_amount',
+        );
       }
       if (!existingCols.contains('admin_fee')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN admin_fee DECIMAL(12,2) DEFAULT 0 AFTER tax_fee');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN admin_fee DECIMAL(12,2) DEFAULT 0 AFTER tax_fee',
+        );
       }
       if (!existingCols.contains('net_amount')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN net_amount DECIMAL(12,2) DEFAULT NULL AFTER admin_fee');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN net_amount DECIMAL(12,2) DEFAULT NULL AFTER admin_fee',
+        );
       }
       if (!existingCols.contains('tax_status')) {
-        await _conn!.execute("ALTER TABLE store_withdrawals ADD COLUMN tax_status VARCHAR(150) DEFAULT 'Belum dikonfigurasi (Bebas Pajak)'");
+        await _conn!.execute(
+          "ALTER TABLE store_withdrawals ADD COLUMN tax_status VARCHAR(150) DEFAULT 'Belum dikonfigurasi (Bebas Pajak)'",
+        );
       }
       if (!existingCols.contains('admin_status')) {
-        await _conn!.execute("ALTER TABLE store_withdrawals ADD COLUMN admin_status VARCHAR(150) DEFAULT 'Belum dikonfigurasi (Bebas Biaya)'");
+        await _conn!.execute(
+          "ALTER TABLE store_withdrawals ADD COLUMN admin_status VARCHAR(150) DEFAULT 'Belum dikonfigurasi (Bebas Biaya)'",
+        );
       }
       if (!existingCols.contains('audit_trail')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN audit_trail TEXT');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN audit_trail TEXT',
+        );
       }
       if (!existingCols.contains('rejection_reason')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN rejection_reason TEXT');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN rejection_reason TEXT',
+        );
       }
       if (!existingCols.contains('processed_at')) {
-        await _conn!.execute('ALTER TABLE store_withdrawals ADD COLUMN processed_at TIMESTAMP NULL DEFAULT NULL');
+        await _conn!.execute(
+          'ALTER TABLE store_withdrawals ADD COLUMN processed_at TIMESTAMP NULL DEFAULT NULL',
+        );
       }
 
       try {
-        await _conn!.execute("ALTER TABLE store_withdrawals MODIFY COLUMN withdrawal_status VARCHAR(50) NOT NULL DEFAULT 'menunggu_verifikasi'");
+        await _conn!.execute(
+          "ALTER TABLE store_withdrawals MODIFY COLUMN withdrawal_status VARCHAR(50) NOT NULL DEFAULT 'menunggu_verifikasi'",
+        );
       } catch (_) {}
       try {
-        await _conn!.execute("DELETE FROM store_withdrawals WHERE withdrawal_status = '' OR withdrawal_status IS NULL");
+        await _conn!.execute(
+          "DELETE FROM store_withdrawals WHERE withdrawal_status = '' OR withdrawal_status IS NULL",
+        );
       } catch (_) {}
 
       // 3. Create table product_ratings if not exists
@@ -183,17 +222,41 @@ class DatabaseService {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
       ''');
 
+      // 3b. Ensure users.faculty exists and users.npm allows NULL (for non-student accounts)
+      try {
+        final userColRes = await _conn!.execute(
+          "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'",
+        );
+        final existingUserCols = userColRes.rows
+            .map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '')
+            .toSet();
+        if (!existingUserCols.contains('faculty')) {
+          await _conn!.execute(
+            "ALTER TABLE users ADD COLUMN faculty VARCHAR(150) DEFAULT 'UPN \"Veteran\" Jawa Timur' AFTER user_type",
+          );
+        }
+        await _conn!.execute(
+          'ALTER TABLE users MODIFY COLUMN npm VARCHAR(40) NULL',
+        );
+      } catch (_) {}
+
       // 4. Migrate stores columns (faculty, banner_photo)
       try {
         final storeColRes = await _conn!.execute(
           "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stores'",
         );
-        final existingStoreCols = storeColRes.rows.map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '').toSet();
+        final existingStoreCols = storeColRes.rows
+            .map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '')
+            .toSet();
         if (!existingStoreCols.contains('faculty')) {
-          await _conn!.execute("ALTER TABLE stores ADD COLUMN faculty VARCHAR(150) DEFAULT 'Fakultas Ilmu Komputer (FIK)' AFTER description");
+          await _conn!.execute(
+            "ALTER TABLE stores ADD COLUMN faculty VARCHAR(150) DEFAULT 'Fakultas Ilmu Komputer (FIK)' AFTER description",
+          );
         }
         if (!existingStoreCols.contains('banner_photo')) {
-          await _conn!.execute("ALTER TABLE stores ADD COLUMN banner_photo TEXT DEFAULT NULL AFTER store_photo");
+          await _conn!.execute(
+            "ALTER TABLE stores ADD COLUMN banner_photo TEXT DEFAULT NULL AFTER store_photo",
+          );
         }
       } catch (_) {}
 
@@ -202,9 +265,13 @@ class DatabaseService {
         final orderColRes = await _conn!.execute(
           "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders'",
         );
-        final existingOrderCols = orderColRes.rows.map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '').toSet();
+        final existingOrderCols = orderColRes.rows
+            .map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '')
+            .toSet();
         if (!existingOrderCols.contains('is_stock_deducted')) {
-          await _conn!.execute("ALTER TABLE orders ADD COLUMN is_stock_deducted TINYINT(1) DEFAULT 0 AFTER order_status");
+          await _conn!.execute(
+            "ALTER TABLE orders ADD COLUMN is_stock_deducted TINYINT(1) DEFAULT 0 AFTER order_status",
+          );
         }
       } catch (_) {}
 
@@ -242,42 +309,66 @@ class DatabaseService {
         final convoColRes = await _conn!.execute(
           "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'conversations'",
         );
-        final existingConvoCols = convoColRes.rows.map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '').toSet();
+        final existingConvoCols = convoColRes.rows
+            .map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '')
+            .toSet();
         if (!existingConvoCols.contains('store_id')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN store_id VARCHAR(100) DEFAULT NULL AFTER seller_id");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN store_id VARCHAR(100) DEFAULT NULL AFTER seller_id",
+          );
         }
         if (!existingConvoCols.contains('store_name')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN store_name VARCHAR(150) DEFAULT NULL AFTER store_id");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN store_name VARCHAR(150) DEFAULT NULL AFTER store_id",
+          );
         }
         if (!existingConvoCols.contains('buyer_name')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN buyer_name VARCHAR(150) DEFAULT NULL AFTER store_name");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN buyer_name VARCHAR(150) DEFAULT NULL AFTER store_name",
+          );
         }
         if (!existingConvoCols.contains('order_id')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN order_id VARCHAR(100) DEFAULT NULL AFTER buyer_name");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN order_id VARCHAR(100) DEFAULT NULL AFTER buyer_name",
+          );
         }
         if (!existingConvoCols.contains('last_message')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN last_message TEXT DEFAULT NULL AFTER order_id");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN last_message TEXT DEFAULT NULL AFTER order_id",
+          );
         }
         if (!existingConvoCols.contains('last_message_at')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN last_message_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER last_message");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN last_message_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER last_message",
+          );
         }
         if (!existingConvoCols.contains('created_at')) {
-          await _conn!.execute("ALTER TABLE conversations ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER last_message_at");
+          await _conn!.execute(
+            "ALTER TABLE conversations ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER last_message_at",
+          );
         }
 
         // Check columns in messages
         final msgColRes = await _conn!.execute(
           "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'messages'",
         );
-        final existingMsgCols = msgColRes.rows.map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '').toSet();
+        final existingMsgCols = msgColRes.rows
+            .map((r) => r.assoc()['COLUMN_NAME']?.toLowerCase() ?? '')
+            .toSet();
         if (!existingMsgCols.contains('order_id')) {
-          await _conn!.execute("ALTER TABLE messages ADD COLUMN order_id VARCHAR(100) DEFAULT NULL AFTER message_text");
+          await _conn!.execute(
+            "ALTER TABLE messages ADD COLUMN order_id VARCHAR(100) DEFAULT NULL AFTER message_text",
+          );
         }
         if (!existingMsgCols.contains('is_read')) {
-          await _conn!.execute("ALTER TABLE messages ADD COLUMN is_read TINYINT(1) DEFAULT 0 AFTER order_id");
+          await _conn!.execute(
+            "ALTER TABLE messages ADD COLUMN is_read TINYINT(1) DEFAULT 0 AFTER order_id",
+          );
         }
         if (!existingMsgCols.contains('sender_name')) {
-          await _conn!.execute("ALTER TABLE messages ADD COLUMN sender_name VARCHAR(150) DEFAULT NULL AFTER sender_id");
+          await _conn!.execute(
+            "ALTER TABLE messages ADD COLUMN sender_name VARCHAR(150) DEFAULT NULL AFTER sender_id",
+          );
         }
       } catch (_) {}
     } catch (e) {
@@ -304,7 +395,9 @@ class DatabaseService {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
       ''');
 
-      final userCheck = await _conn!.execute('SELECT COUNT(*) AS total FROM users');
+      final userCheck = await _conn!.execute(
+        'SELECT COUNT(*) AS total FROM users',
+      );
       int userCount = 0;
       for (final row in userCheck.rows) {
         userCount = int.tryParse(row.assoc()['total'] ?? '0') ?? 0;
@@ -325,7 +418,8 @@ class DatabaseService {
             'utype': 'mahasiswa',
             'role': 'pembeli',
             'phone': '081234567890',
-            'photo': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
+            'photo':
+                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
             'status': 'aktif',
           },
         );
@@ -342,7 +436,8 @@ class DatabaseService {
             'utype': 'mahasiswa',
             'role': 'penjual',
             'phone': '081987654321',
-            'photo': 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
+            'photo':
+                'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
             'status': 'aktif',
           },
         );
@@ -356,7 +451,8 @@ class DatabaseService {
             'seller_id': sellerId,
             'name': 'Warung Sambal Kampus UPN',
             'slug': 'warung-sambal-kampus-upn',
-            'desc': 'Kuliner pedas nikmat karya mahasiswa wirausaha UPN "Veteran" Jawa Timur.',
+            'desc':
+                'Kuliner pedas nikmat karya mahasiswa wirausaha UPN "Veteran" Jawa Timur.',
             'loc': 'Selasar Gedung Bersama FIK Lt. 1',
             'status': 'buka',
           },
@@ -370,60 +466,72 @@ class DatabaseService {
             'category_id': 1,
             'name': 'Ayam Geprek Sambal Bawang UPNVJT',
             'slug': 'ayam-geprek-sambal-bawang-upnvjt',
-            'desc': 'Ayam krispi gurih dengan ulekan cabai rawit pedas segar khas sambal bawang Surabaya, disajikan hangat bersama nasi pulen dan lalapan segar.',
+            'desc':
+                'Ayam krispi gurih dengan ulekan cabai rawit pedas segar khas sambal bawang Surabaya, disajikan hangat bersama nasi pulen dan lalapan segar.',
             'price': 15000,
             'stock': 25,
-            'img': 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=800&q=80',
+            'img':
+                'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=800&q=80',
           },
           {
             'store_id': storeId,
             'category_id': 1,
             'name': 'Nasi Bakar Cakalang Suwir Kemangi',
             'slug': 'nasi-bakar-cakalang-suwir-kemangi',
-            'desc': 'Nasi gurih dibungkus daun pisang aroma rempah wangi dengan isian melimpah cakalang asap suwir dan kemangi segar.',
+            'desc':
+                'Nasi gurih dibungkus daun pisang aroma rempah wangi dengan isian melimpah cakalang asap suwir dan kemangi segar.',
             'price': 14000,
             'stock': 15,
-            'img': 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=800&q=80',
+            'img':
+                'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=800&q=80',
           },
           {
             'store_id': storeId,
             'category_id': 3,
             'name': 'Es Teh Melati Jumbo Kampus',
             'slug': 'es-teh-melati-jumbo-kampus',
-            'desc': 'Es teh melati seduh tradisional poci tanah liat dengan aroma melati wangi semerbak, pelepas dahaga nomor satu saat terik perkuliahan.',
+            'desc':
+                'Es teh melati seduh tradisional poci tanah liat dengan aroma melati wangi semerbak, pelepas dahaga nomor satu saat terik perkuliahan.',
             'price': 5000,
             'stock': 50,
-            'img': 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=800&q=80',
+            'img':
+                'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=800&q=80',
           },
           {
             'store_id': storeId,
             'category_id': 2,
             'name': 'Dimsum Ayam Mentai Melted (4 pcs)',
             'slug': 'dimsum-ayam-mentai-melted',
-            'desc': 'Dimsum olahan daging ayam asli dengan topping saus mentai gurih creamy yang ditorch hingga wangi.',
+            'desc':
+                'Dimsum olahan daging ayam asli dengan topping saus mentai gurih creamy yang ditorch hingga wangi.',
             'price': 16000,
             'stock': 20,
-            'img': 'https://images.unsplash.com/photo-1496116218417-1a781b1c416c?auto=format&fit=crop&w=800&q=80',
+            'img':
+                'https://images.unsplash.com/photo-1496116218417-1a781b1c416c?auto=format&fit=crop&w=800&q=80',
           },
           {
             'store_id': storeId,
             'category_id': 1,
             'name': 'Ayam Krispi Saus Lava + Es Teh Jumbo',
             'slug': 'ayam-krispi-saus-lava-es-teh',
-            'desc': 'Menu kenyang andalan mahasiswa tanggal tua: Nasi putih pulen, ayam krispi saus lava pedas manis, plus free Es Teh Jumbo.',
+            'desc':
+                'Menu kenyang andalan mahasiswa tanggal tua: Nasi putih pulen, ayam krispi saus lava pedas manis, plus free Es Teh Jumbo.',
             'price': 18000,
             'stock': 30,
-            'img': 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=800&q=80',
+            'img':
+                'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=800&q=80',
           },
           {
             'store_id': storeId,
             'category_id': 3,
             'name': 'Es Kopi Susu Gula Aren UPN',
             'slug': 'es-kopi-susu-gula-aren-upn',
-            'desc': 'Espresso blend Arabika-Robusta lokal dengan susu creamy dan sirup gula aren murni. Teman nugas skripsi & deadline kuliah.',
+            'desc':
+                'Espresso blend Arabika-Robusta lokal dengan susu creamy dan sirup gula aren murni. Teman nugas skripsi & deadline kuliah.',
             'price': 12000,
             'stock': 25,
-            'img': 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=800&q=80',
+            'img':
+                'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=800&q=80',
           },
         ];
 
@@ -450,7 +558,294 @@ class DatabaseService {
           );
         }
       }
+
+      await _seedReportingSampleOrdersIfNeeded();
     } catch (_) {}
+  }
+
+  /// Seeds idempotent multi-date, multi-category, multi-item, multi-status, and
+  /// multi-store sample transactions once so the Data Reporting dashboard
+  /// immediately displays multi-bar, multi-point line, and multi-slice donut charts.
+  Future<void> _seedReportingSampleOrdersIfNeeded() async {
+    if (_conn == null || !_conn!.connected) return;
+    try {
+      final existsRes = await _conn!.execute(
+        "SELECT COUNT(*) AS cnt FROM orders WHERE order_code LIKE 'LW-RPT-%'",
+      );
+      final existingCount =
+          int.tryParse(existsRes.rows.first.assoc()['cnt'] ?? '0') ?? 0;
+      if (existingCount > 0) return;
+
+      // Ensure baseline buyer (Hafidz) and primary store (store_id = 1) exist
+      final buyerRes = await _conn!.execute(
+        "SELECT user_id FROM users WHERE email = 'hafidz@student.upnjatim.ac.id' LIMIT 1",
+      );
+      if (buyerRes.rows.isEmpty) return;
+      final buyerId =
+          int.tryParse(buyerRes.rows.first.assoc()['user_id'] ?? '1') ?? 1;
+
+      final store1Res = await _conn!.execute(
+        'SELECT store_id FROM stores ORDER BY store_id ASC LIMIT 1',
+      );
+      if (store1Res.rows.isEmpty) return;
+      final store1Id =
+          int.tryParse(store1Res.rows.first.assoc()['store_id'] ?? '1') ?? 1;
+
+      final prodRes = await _conn!.execute(
+        'SELECT product_id, product_name, price FROM products WHERE store_id = :sid ORDER BY product_id ASC',
+        {'sid': store1Id},
+      );
+      if (prodRes.rows.isEmpty) return;
+      final store1Prods = prodRes.rows.map((r) => r.assoc()).toList();
+
+      // Ensure a second approved campus store exists for Tenant/Store comparisons
+      int? store2Id;
+      List<Map<String, String?>> store2Prods = [];
+      final existingStore2 = await _conn!.execute(
+        "SELECT store_id FROM stores WHERE slug = 'danus-sifo-upn' LIMIT 1",
+      );
+      if (existingStore2.rows.isNotEmpty) {
+        store2Id = int.tryParse(
+          existingStore2.rows.first.assoc()['store_id'] ?? '',
+        );
+      } else {
+        final seller2Res = await _conn!.execute(
+          "SELECT user_id FROM users WHERE email = 'danussifo@student.upnjatim.ac.id' LIMIT 1",
+        );
+        int seller2Id;
+        if (seller2Res.rows.isNotEmpty) {
+          seller2Id =
+              int.tryParse(seller2Res.rows.first.assoc()['user_id'] ?? '0') ??
+              0;
+        } else {
+          final insSeller2 = await _conn!.execute(
+            'INSERT INTO users (full_name, npm, email, password_hash, user_type, faculty, role, phone, profile_photo, account_status) '
+            'VALUES ("Danus SIFO UPN", "22082010200", "danussifo@student.upnjatim.ac.id", :pass, "mahasiswa", "Fakultas Ilmu Komputer (FIK)", "penjual", "081333444555", :photo, "aktif")',
+            {
+              'pass': hashPassword('password123'),
+              'photo':
+                  'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=400&q=80',
+            },
+          );
+          seller2Id = insSeller2.lastInsertID.toInt();
+        }
+        final insStore2 = await _conn!.execute(
+          'INSERT INTO stores (seller_id, store_name, slug, description, faculty, store_location, store_status, verification_status) '
+          'VALUES (:sellerId, "Danus SIFO Kampus", "danus-sifo-upn", "Danusan mahasiswa Sistem Informasi UPNVJT.", "Fakultas Ilmu Komputer (FIK)", "Selasar Lab FIK Lt. 2", "buka", "disetujui")',
+          {'sellerId': seller2Id},
+        );
+        store2Id = insStore2.lastInsertID.toInt();
+
+        final s2Products = [
+          {
+            'cat': 4,
+            'name': 'Paket Hemat Ayam Katsu + Es Teh',
+            'slug': 'paket-hemat-ayam-katsu-sifo',
+            'price': 20000,
+            'img':
+                'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80',
+          },
+          {
+            'cat': 2,
+            'name': 'Risol Mayo Beef Melted SIFO',
+            'slug': 'risol-mayo-beef-melted-sifo',
+            'price': 12000,
+            'img':
+                'https://images.unsplash.com/photo-1541544741938-0af808871cc0?auto=format&fit=crop&w=800&q=80',
+          },
+          {
+            'cat': 3,
+            'name': 'Es Matcha Latte Kampus',
+            'slug': 'es-matcha-latte-kampus',
+            'price': 14000,
+            'img':
+                'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=800&q=80',
+          },
+        ];
+        for (final p in s2Products) {
+          final rP = await _conn!.execute(
+            'INSERT INTO products (store_id, category_id, product_name, slug, description, price, stock_quantity, availability, is_active) '
+            'VALUES (:sid, :cid, :name, :slug, "Menu unggulan danusan mahasiswa UPNVJT.", :price, 30, "tersedia", 1)',
+            {
+              'sid': store2Id,
+              'cid': p['cat'],
+              'name': p['name'],
+              'slug': p['slug'],
+              'price': p['price'],
+            },
+          );
+          final pId = rP.lastInsertID.toInt();
+          await _conn!.execute(
+            'INSERT INTO product_media (product_id, media_type, media_url, is_primary, display_order) '
+            'VALUES (:pId, "foto", :url, 1, 1)',
+            {'pId': pId, 'url': p['img']},
+          );
+        }
+      }
+
+      if (store2Id != null) {
+        final s2ProdRes = await _conn!.execute(
+          'SELECT product_id, product_name, price FROM products WHERE store_id = :sid ORDER BY product_id ASC',
+          {'sid': store2Id},
+        );
+        store2Prods = s2ProdRes.rows.map((r) => r.assoc()).toList();
+      }
+
+      // Ensure Category 4 (Paket Hemat) also has a menu item in store 1
+      final hasPaket = store1Prods.any(
+        (p) => (p['product_name'] ?? '').contains('Paket Hemat'),
+      );
+      if (!hasPaket) {
+        final rPaket = await _conn!.execute(
+          'INSERT IGNORE INTO products (store_id, category_id, product_name, slug, description, price, stock_quantity, availability, is_active) '
+          'VALUES (:sid, 4, "Paket Hemat Geprek + Es Kopi", "paket-hemat-geprek-es-kopi", "Paket kombo makan siang + kopi gula aren spesial mahasiswa.", 24000, 25, "tersedia", 1)',
+          {'sid': store1Id},
+        );
+        final paketId = rPaket.lastInsertID.toInt();
+        if (paketId > 0) {
+          await _conn!.execute(
+            'INSERT INTO product_media (product_id, media_type, media_url, is_primary, display_order) '
+            'VALUES (:pId, "foto", "https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=800&q=80", 1, 1)',
+            {'pId': paketId},
+          );
+          final refreshed = await _conn!.execute(
+            'SELECT product_id, product_name, price FROM products WHERE store_id = :sid ORDER BY product_id ASC',
+            {'sid': store1Id},
+          );
+          store1Prods
+            ..clear()
+            ..addAll(refreshed.rows.map((r) => r.assoc()));
+        }
+      }
+
+      // Helper to insert a sample reporting order N days ago with multiple items
+      Future<void> insertOrder({
+        required String code,
+        required int storeId,
+        required int daysAgo,
+        required String status,
+        required List<({Map<String, String?> prod, int qty})> items,
+      }) async {
+        double subtotal = 0;
+        for (final it in items) {
+          final price = double.tryParse(it.prod['price'] ?? '0') ?? 0;
+          subtotal += price * it.qty;
+        }
+        const deliveryFee = 2000.0;
+        final total = subtotal + deliveryFee;
+        final resOrder = await _conn!.execute(
+          'INSERT IGNORE INTO orders (order_code, buyer_id, store_id, fulfillment_method, fulfillment_address, buyer_note, subtotal, delivery_fee, total_amount, order_status, is_stock_deducted, ordered_at) '
+          'VALUES (:code, :buyerId, :storeId, "diantar", "Gedung FIK UPNVJT", "Sample data reporting", :sub, :del, :tot, :status, 1, DATE_SUB(NOW(), INTERVAL :days DAY))',
+          {
+            'code': code,
+            'buyerId': buyerId,
+            'storeId': storeId,
+            'sub': subtotal,
+            'del': deliveryFee,
+            'tot': total,
+            'status': status,
+            'days': daysAgo,
+          },
+        );
+        final orderId = resOrder.lastInsertID.toInt();
+        if (orderId <= 0) return;
+
+        for (final it in items) {
+          final pId = int.tryParse(it.prod['product_id'] ?? '0') ?? 0;
+          final price = double.tryParse(it.prod['price'] ?? '0') ?? 0;
+          await _conn!.execute(
+            'INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, line_total) '
+            'VALUES (:oId, :pId, :pName, :price, :qty, :line)',
+            {
+              'oId': orderId,
+              'pId': pId,
+              'pName': it.prod['product_name'] ?? 'Menu Kampus',
+              'price': price,
+              'qty': it.qty,
+              'line': price * it.qty,
+            },
+          );
+        }
+
+        await _conn!.execute(
+          'INSERT INTO payments (order_id, payment_method, payment_amount, payment_status, paid_at) '
+          'VALUES (:oId, "qris", :amt, :pStatus, DATE_SUB(NOW(), INTERVAL :days DAY))',
+          {
+            'oId': orderId,
+            'amt': total,
+            'pStatus': status == 'selesai' ? 'berhasil' : 'menunggu_pembayaran',
+            'days': daysAgo,
+          },
+        );
+      }
+
+      Map<String, String?> pAt(List<Map<String, String?>> list, int i) =>
+          list[i % list.length];
+
+      // Multi-date, multi-category, multi-item, multi-status orders for Store 1
+      final store1Schedule = <({
+        String code,
+        int daysAgo,
+        String status,
+        List<(int prodIdx, int qty)> picks,
+      })>[
+        (code: 'LW-RPT-001', daysAgo: 42, status: 'selesai', picks: [(0, 3), (2, 4)]),
+        (code: 'LW-RPT-002', daysAgo: 35, status: 'selesai', picks: [(1, 2), (3, 3)]),
+        (code: 'LW-RPT-003', daysAgo: 28, status: 'selesai', picks: [(4, 3), (5, 2)]),
+        (code: 'LW-RPT-004', daysAgo: 21, status: 'selesai', picks: [(0, 4), (3, 2), (2, 3)]),
+        (code: 'LW-RPT-005', daysAgo: 16, status: 'selesai', picks: [(6, 2), (5, 3)]),
+        (code: 'LW-RPT-006', daysAgo: 12, status: 'selesai', picks: [(1, 4), (2, 5)]),
+        (code: 'LW-RPT-007', daysAgo: 9, status: 'selesai', picks: [(3, 4), (5, 4)]),
+        (code: 'LW-RPT-008', daysAgo: 7, status: 'selesai', picks: [(0, 5), (6, 2)]),
+        (code: 'LW-RPT-009', daysAgo: 5, status: 'selesai', picks: [(4, 3), (3, 2), (2, 4)]),
+        (code: 'LW-RPT-010', daysAgo: 4, status: 'diproses', picks: [(1, 2), (5, 2)]),
+        (code: 'LW-RPT-011', daysAgo: 3, status: 'selesai', picks: [(0, 3), (6, 3), (5, 2)]),
+        (code: 'LW-RPT-012', daysAgo: 2, status: 'siap_diambil', picks: [(3, 3), (2, 3)]),
+        (code: 'LW-RPT-013', daysAgo: 1, status: 'selesai', picks: [(4, 4), (1, 2), (5, 3)]),
+        (code: 'LW-RPT-014', daysAgo: 1, status: 'dibatalkan', picks: [(0, 2)]),
+        (code: 'LW-RPT-015', daysAgo: 0, status: 'menunggu_konfirmasi', picks: [(6, 2), (3, 2)]),
+      ];
+
+      for (final entry in store1Schedule) {
+        await insertOrder(
+          code: entry.code,
+          storeId: store1Id,
+          daysAgo: entry.daysAgo,
+          status: entry.status,
+          items: entry.picks
+              .map((pick) => (prod: pAt(store1Prods, pick.$1), qty: pick.$2))
+              .toList(),
+        );
+      }
+
+      // Multi-date orders for Store 2 (so Tenant / Store comparisons show multiple stores)
+      if (store2Id != null && store2Prods.isNotEmpty) {
+        final store2Schedule = <({
+          String code,
+          int daysAgo,
+          String status,
+          List<(int prodIdx, int qty)> picks,
+        })>[
+          (code: 'LW-RPT-S2-001', daysAgo: 24, status: 'selesai', picks: [(0, 3), (2, 2)]),
+          (code: 'LW-RPT-S2-002', daysAgo: 14, status: 'selesai', picks: [(1, 4), (2, 3)]),
+          (code: 'LW-RPT-S2-003', daysAgo: 6, status: 'selesai', picks: [(0, 4), (1, 2)]),
+          (code: 'LW-RPT-S2-004', daysAgo: 2, status: 'selesai', picks: [(0, 2), (2, 4)]),
+        ];
+        for (final entry in store2Schedule) {
+          await insertOrder(
+            code: entry.code,
+            storeId: store2Id,
+            daysAgo: entry.daysAgo,
+            status: entry.status,
+            items: entry.picks
+                .map((pick) => (prod: pAt(store2Prods, pick.$1), qty: pick.$2))
+                .toList(),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[DatabaseService Seed Reporting Error] $e');
+    }
   }
 
   // Authentication: Login
@@ -508,7 +903,8 @@ class DatabaseService {
           'pass': hash,
           'utype': userType,
           'phone': phone.trim(),
-          'photo': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
+          'photo':
+              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
         },
       );
 
@@ -525,7 +921,8 @@ class DatabaseService {
         studyProgram: userType.toUpperCase(),
         phoneNumber: phone.trim(),
         role: UserRole.buyer,
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
+        avatarUrl:
+            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
         storeName: '',
         storeLocation: '',
         isStoreOpen: false,
@@ -552,7 +949,8 @@ class DatabaseService {
     }
 
     try {
-      final slug = '${storeName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}-${DateTime.now().millisecondsSinceEpoch}';
+      final slug =
+          '${storeName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}-${DateTime.now().millisecondsSinceEpoch}';
 
       // Check if store entry already exists
       final check = await _conn!.execute(
@@ -632,7 +1030,10 @@ class DatabaseService {
         'UPDATE stores SET verification_status = :status, rejection_reason = :reason, verified_at = CURRENT_TIMESTAMP WHERE store_id = :storeId',
         {
           'status': statusStr,
-          'reason': approve ? null : (rejectionReason ?? 'Dokumen pendukung atau lokasi stan belum terdaftar di pengelola kantin kampus.'),
+          'reason': approve
+              ? null
+              : (rejectionReason ??
+                    'Dokumen pendukung atau lokasi stan belum terdaftar di pengelola kantin kampus.'),
           'storeId': storeId,
         },
       );
@@ -643,10 +1044,7 @@ class DatabaseService {
         'JOIN stores s ON u.user_id = s.seller_id '
         'SET u.role = :role '
         'WHERE s.store_id = :storeId',
-        {
-          'role': approve ? 'penjual' : 'pembeli',
-          'storeId': storeId,
-        },
+        {'role': approve ? 'penjual' : 'pembeli', 'storeId': storeId},
       );
 
       final res = await _conn!.execute(
@@ -692,7 +1090,9 @@ class DatabaseService {
         final price = double.tryParse(a['price'] ?? '0')?.toInt() ?? 0;
         final stock = int.tryParse(a['stock_quantity'] ?? '0') ?? 0;
         final isAvail = a['availability'] == 'tersedia' && stock > 0;
-        final img = a['image_url'] ?? 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
+        final img =
+            a['image_url'] ??
+            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
 
         items.add(
           MenuItemModel(
@@ -747,7 +1147,9 @@ class DatabaseService {
         final price = double.tryParse(a['price'] ?? '0')?.toInt() ?? 0;
         final stock = int.tryParse(a['stock_quantity'] ?? '0') ?? 0;
         final isAvail = a['availability'] == 'tersedia' && stock > 0;
-        final img = a['image_url'] ?? 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
+        final img =
+            a['image_url'] ??
+            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
 
         items.add(
           MenuItemModel(
@@ -798,10 +1200,13 @@ class DatabaseService {
         final sId = a['store_id'] ?? '0';
         final name = a['store_name'] ?? 'Toko Kampus';
         final loc = a['store_location'] ?? 'Kantin Giri Reksa';
-        final photo = a['store_photo'] ??
+        final photo =
+            a['store_photo'] ??
             'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80';
         final isOpen = (a['store_status'] ?? 'buka') == 'buka';
-        final desc = a['description'] ?? 'Kuliner danusan mahasiswa UPN "Veteran" Jawa Timur.';
+        final desc =
+            a['description'] ??
+            'Kuliner danusan mahasiswa UPN "Veteran" Jawa Timur.';
 
         String faculty = 'UPN "Veteran" Jawa Timur';
         String facultyShort = 'UPNVJT';
@@ -811,7 +1216,9 @@ class DatabaseService {
         } else if (loc.contains('FEB') || name.contains('FEB')) {
           faculty = 'Fakultas Ekonomi dan Bisnis (FEB)';
           facultyShort = 'FEB';
-        } else if (loc.contains('FT') || name.contains('FT') || loc.contains('Teknik')) {
+        } else if (loc.contains('FT') ||
+            name.contains('FT') ||
+            loc.contains('Teknik')) {
           faculty = 'Fakultas Teknik (FT)';
           facultyShort = 'FT';
         } else if (loc.contains('FISIP') || name.contains('FISIP')) {
@@ -822,7 +1229,9 @@ class DatabaseService {
           facultyShort = 'Giri Reksa';
         }
 
-        final isDanusan = name.toLowerCase().contains('danusan') || desc.toLowerCase().contains('danusan');
+        final isDanusan =
+            name.toLowerCase().contains('danusan') ||
+            desc.toLowerCase().contains('danusan');
 
         list.add(
           StoreModel(
@@ -834,8 +1243,14 @@ class DatabaseService {
             description: desc,
             faculty: faculty,
             facultyShort: facultyShort,
-            organization: isDanusan ? 'Danusan Mahasiswa $facultyShort' : 'Usaha Mahasiswa UPNVJT',
-            categories: const ['Makanan Utama', 'Minuman Segar', 'Cemilan & Snack'],
+            organization: isDanusan
+                ? 'Danusan Mahasiswa $facultyShort'
+                : 'Usaha Mahasiswa UPNVJT',
+            categories: const [
+              'Makanan Utama',
+              'Minuman Segar',
+              'Cemilan & Snack',
+            ],
             location: loc,
             bannerUrl: photo,
             logoUrl: photo,
@@ -954,8 +1369,11 @@ class DatabaseService {
             orderCode: a['order_code'] ?? '',
             stars: int.tryParse(a['stars'] ?? '5') ?? 5,
             reviewText: a['review_text'] ?? '',
-            createdAt: DateTime.tryParse(a['created_at'] ?? '') ?? DateTime.now(),
-            updatedAt: a['updated_at'] != null ? DateTime.tryParse(a['updated_at']!) : null,
+            createdAt:
+                DateTime.tryParse(a['created_at'] ?? '') ?? DateTime.now(),
+            updatedAt: a['updated_at'] != null
+                ? DateTime.tryParse(a['updated_at']!)
+                : null,
           ),
         );
       }
@@ -994,13 +1412,15 @@ class DatabaseService {
       int catId = 1;
       if (categoryName.contains('Minuman')) {
         catId = 3;
-      } else if (categoryName.contains('Snack') || categoryName.contains('Cemilan')) {
+      } else if (categoryName.contains('Snack') ||
+          categoryName.contains('Cemilan')) {
         catId = 2;
       } else if (categoryName.contains('Dessert')) {
         catId = 4;
       }
 
-      final slug = '${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}-${DateTime.now().millisecondsSinceEpoch}';
+      final slug =
+          '${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}-${DateTime.now().millisecondsSinceEpoch}';
 
       final res = await _conn!.execute(
         'INSERT INTO products (store_id, category_id, product_name, slug, description, price, stock_quantity, availability, is_active) '
@@ -1082,7 +1502,8 @@ class DatabaseService {
       int catId = 1;
       if (categoryName.contains('Minuman')) {
         catId = 3;
-      } else if (categoryName.contains('Snack') || categoryName.contains('Cemilan')) {
+      } else if (categoryName.contains('Snack') ||
+          categoryName.contains('Cemilan')) {
         catId = 2;
       } else if (categoryName.contains('Dessert')) {
         catId = 4;
@@ -1212,7 +1633,10 @@ class DatabaseService {
         if (verify.rows.isEmpty) return false;
       }
 
-      await _conn!.execute('UPDATE products SET is_active = 0 WHERE product_id = :pId', {'pId': productId});
+      await _conn!.execute(
+        'UPDATE products SET is_active = 0 WHERE product_id = :pId',
+        {'pId': productId},
+      );
       return true;
     } catch (_) {
       return false;
@@ -1231,7 +1655,9 @@ class DatabaseService {
     }
 
     try {
-      final fulfillment = order.deliveryMethod == DeliveryMethod.pickup ? 'ambil_sendiri' : 'diantar';
+      final fulfillment = order.deliveryMethod == DeliveryMethod.pickup
+          ? 'ambil_sendiri'
+          : 'diantar';
       final res = await _conn!.execute(
         'INSERT INTO orders (order_code, buyer_id, store_id, fulfillment_method, fulfillment_address, buyer_note, subtotal, delivery_fee, total_amount, order_status) '
         'VALUES (:code, :buyerId, :storeId, :method, :addr, :note, :sub, :del, :tot, "menunggu_konfirmasi")',
@@ -1252,7 +1678,10 @@ class DatabaseService {
 
       // Insert order items
       for (final it in order.items) {
-        final prodId = it.item.dbProductId ?? int.tryParse(it.item.id.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1;
+        final prodId =
+            it.item.dbProductId ??
+            int.tryParse(it.item.id.replaceAll(RegExp(r'[^0-9]'), '')) ??
+            1;
         await _conn!.execute(
           'INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, line_total) '
           'VALUES (:orderId, :pId, :name, :price, :qty, :tot)',
@@ -1268,15 +1697,13 @@ class DatabaseService {
       }
 
       // Insert payment record
-      final payMethod = order.paymentMethod == PaymentMethod.qris ? 'qris' : 'tunai';
+      final payMethod = order.paymentMethod == PaymentMethod.qris
+          ? 'qris'
+          : 'tunai';
       await _conn!.execute(
         'INSERT INTO payments (order_id, payment_method, payment_amount, payment_status) '
         'VALUES (:orderId, :method, :amount, "menunggu_pembayaran")',
-        {
-          'orderId': orderId,
-          'method': payMethod,
-          'amount': order.totalAmount,
-        },
+        {'orderId': orderId, 'method': payMethod, 'amount': order.totalAmount},
       );
 
       return order;
@@ -1343,7 +1770,14 @@ class DatabaseService {
   Future<Map<String, int>> fetchSellerFinancialSummary(int storeId) async {
     if (_conn == null || !_conn!.connected) {
       final ok = await connect();
-      if (!ok) return {'totalOmset': 0, 'availableBalance': 0, 'pendingWithdrawal': 0, 'completedWithdrawal': 0};
+      if (!ok) {
+        return {
+          'totalOmset': 0,
+          'availableBalance': 0,
+          'pendingWithdrawal': 0,
+          'completedWithdrawal': 0,
+        };
+      }
     }
 
     try {
@@ -1356,7 +1790,8 @@ class DatabaseService {
           {'storeId': storeId},
         );
         for (final r in omsetRes.rows) {
-          totalOmset = double.tryParse(r.assoc()['total_omset'] ?? '0')?.toInt() ?? 0;
+          totalOmset =
+              double.tryParse(r.assoc()['total_omset'] ?? '0')?.toInt() ?? 0;
         }
       } catch (_) {
         final omsetRes = await _conn!.execute(
@@ -1364,7 +1799,8 @@ class DatabaseService {
           {'storeId': storeId},
         );
         for (final r in omsetRes.rows) {
-          totalOmset = double.tryParse(r.assoc()['total_omset'] ?? '0')?.toInt() ?? 0;
+          totalOmset =
+              double.tryParse(r.assoc()['total_omset'] ?? '0')?.toInt() ?? 0;
         }
       }
 
@@ -1391,7 +1827,8 @@ class DatabaseService {
       }
 
       // Saldo tersedia = Total Omset - (Pending + Completed)
-      final availableBalance = (totalOmset - (pendingTotal + completedTotal)).clamp(0, 999999999);
+      final availableBalance = (totalOmset - (pendingTotal + completedTotal))
+          .clamp(0, 999999999);
 
       return {
         'totalOmset': totalOmset,
@@ -1400,7 +1837,12 @@ class DatabaseService {
         'completedWithdrawal': completedTotal,
       };
     } catch (_) {
-      return {'totalOmset': 0, 'availableBalance': 0, 'pendingWithdrawal': 0, 'completedWithdrawal': 0};
+      return {
+        'totalOmset': 0,
+        'availableBalance': 0,
+        'pendingWithdrawal': 0,
+        'completedWithdrawal': 0,
+      };
     }
   }
 
@@ -1423,10 +1865,13 @@ class DatabaseService {
         final sId = int.tryParse(a['store_id'] ?? '0') ?? 0;
         final sellerId = int.tryParse(a['seller_id'] ?? '0') ?? 0;
         final amount = double.tryParse(a['amount'] ?? '0')?.toInt() ?? 0;
-        final gross = double.tryParse(a['gross_amount'] ?? '')?.toInt() ?? amount;
+        final gross =
+            double.tryParse(a['gross_amount'] ?? '')?.toInt() ?? amount;
         final tax = double.tryParse(a['tax_fee'] ?? '0')?.toInt() ?? 0;
         final admin = double.tryParse(a['admin_fee'] ?? '0')?.toInt() ?? 0;
-        final net = double.tryParse(a['net_amount'] ?? '')?.toInt() ?? (gross - tax - admin);
+        final net =
+            double.tryParse(a['net_amount'] ?? '')?.toInt() ??
+            (gross - tax - admin);
         final stStr = a['withdrawal_status'] ?? 'menunggu_verifikasi';
 
         WithdrawalStatus st;
@@ -1464,7 +1909,8 @@ class DatabaseService {
             notes: a['notes'],
             status: st,
             taxStatus: a['tax_status'] ?? 'Belum dikonfigurasi (Bebas Pajak)',
-            adminStatus: a['admin_status'] ?? 'Belum dikonfigurasi (Bebas Biaya)',
+            adminStatus:
+                a['admin_status'] ?? 'Belum dikonfigurasi (Bebas Biaya)',
             auditTrail: a['audit_trail'] != null ? [a['audit_trail']!] : [],
             rejectionReason: a['rejection_reason'],
             requestedAt: reqDate,
@@ -1494,7 +1940,9 @@ class DatabaseService {
   }) async {
     if (_conn == null || !_conn!.connected) {
       final ok = await connect();
-      if (!ok) return 'Koneksi database belum terhubung. Silakan coba beberapa saat lagi.';
+      if (!ok) {
+        return 'Koneksi database belum terhubung. Silakan coba beberapa saat lagi.';
+      }
     }
 
     if (grossAmount < 10000) {
@@ -1508,7 +1956,8 @@ class DatabaseService {
         return 'Saldo tersedia tidak mencukupi (Saldo: Rp$available, Diajukan: Rp$grossAmount).';
       }
 
-      final initialAudit = '[${DateTime.now().toIso8601String()}] Pengajuan dibuat oleh penjual (Rp$grossAmount -> Bersih Rp$netAmount). Status: Menunggu Verifikasi';
+      final initialAudit =
+          '[${DateTime.now().toIso8601String()}] Pengajuan dibuat oleh penjual (Rp$grossAmount -> Bersih Rp$netAmount). Status: Menunggu Verifikasi';
 
       try {
         await _conn!.execute(
@@ -1533,7 +1982,9 @@ class DatabaseService {
         );
         return null;
       } catch (insertErr) {
-        debugPrint('[DatabaseService] Extended insert failed, running schema migration: $insertErr');
+        debugPrint(
+          '[DatabaseService] Extended insert failed, running schema migration: $insertErr',
+        );
         await _migrateTables();
         try {
           await _conn!.execute(
@@ -1558,7 +2009,9 @@ class DatabaseService {
           );
           return null;
         } catch (retryErr) {
-          debugPrint('[DatabaseService] Fallback to legacy base columns: $retryErr');
+          debugPrint(
+            '[DatabaseService] Fallback to legacy base columns: $retryErr',
+          );
           await _conn!.execute(
             'INSERT INTO store_withdrawals (store_id, seller_id, amount, payment_method, account_name, account_number, notes, withdrawal_status, requested_at) '
             'VALUES (:storeId, :sellerId, :amount, :method, :name, :accNo, :notes, "menunggu_verifikasi", CURRENT_TIMESTAMP)',
@@ -1607,14 +2060,16 @@ class DatabaseService {
       }
 
       final reasonText = rejectionReason != null ? ': $rejectionReason' : '';
-      final auditEntry = '\n[${DateTime.now().toIso8601String()}] Status diubah menjadi ${targetStatus.label}$reasonText';
+      final auditEntry =
+          '\n[${DateTime.now().toIso8601String()}] Status diubah menjadi ${targetStatus.label}$reasonText';
 
       await _conn!.execute(
         'UPDATE store_withdrawals SET withdrawal_status = :st, rejection_reason = :reason, audit_trail = CONCAT(COALESCE(audit_trail, ""), :audit), processed_at = CURRENT_TIMESTAMP WHERE withdrawal_id = :id',
         {
           'st': statusStr,
           'reason': targetStatus == WithdrawalStatus.rejected
-              ? (rejectionReason ?? 'Informasi rekening atau nama pemilik tidak valid.')
+              ? (rejectionReason ??
+                    'Informasi rekening atau nama pemilik tidak valid.')
               : null,
           'audit': auditEntry,
           'id': withdrawalId,
@@ -1659,11 +2114,20 @@ class DatabaseService {
       final storeId = int.tryParse(a['store_id'] ?? '0');
       final orderCode = a['order_code'] ?? 'LW-$oId';
       final subtotal = double.tryParse(a['subtotal'] ?? '0')?.toInt() ?? 0;
-      final deliveryFee = double.tryParse(a['delivery_fee'] ?? '0')?.toInt() ?? 0;
-      final totalAmount = double.tryParse(a['total_amount'] ?? '0')?.toInt() ?? (subtotal + deliveryFee + 1000);
-      final fulfillment = a['fulfillment_method'] == 'ambil_sendiri' ? DeliveryMethod.pickup : DeliveryMethod.delivery;
-      final payMethod = (a['payment_method'] ?? 'qris') == 'qris' ? PaymentMethod.qris : PaymentMethod.cash;
-      final payStatus = a['payment_status'] == 'berhasil' ? 'Lunas' : 'Menunggu Pembayaran';
+      final deliveryFee =
+          double.tryParse(a['delivery_fee'] ?? '0')?.toInt() ?? 0;
+      final totalAmount =
+          double.tryParse(a['total_amount'] ?? '0')?.toInt() ??
+          (subtotal + deliveryFee + 1000);
+      final fulfillment = a['fulfillment_method'] == 'ambil_sendiri'
+          ? DeliveryMethod.pickup
+          : DeliveryMethod.delivery;
+      final payMethod = (a['payment_method'] ?? 'qris') == 'qris'
+          ? PaymentMethod.qris
+          : PaymentMethod.cash;
+      final payStatus = a['payment_status'] == 'berhasil'
+          ? 'Lunas'
+          : 'Menunggu Pembayaran';
       final orderStatus = _mapDbStatusToOrderStatus(a['order_status']);
 
       final itemRes = await _conn!.execute(
@@ -1679,7 +2143,8 @@ class DatabaseService {
       final List<CartItemModel> items = [];
       for (final ir in itemRes.rows) {
         final ia = ir.assoc();
-        final unitPrice = double.tryParse(ia['unit_price'] ?? '0')?.toInt() ?? 0;
+        final unitPrice =
+            double.tryParse(ia['unit_price'] ?? '0')?.toInt() ?? 0;
         final qty = int.tryParse(ia['quantity'] ?? '1') ?? 1;
         final pId = int.tryParse(ia['product_id'] ?? '0') ?? 0;
 
@@ -1694,7 +2159,9 @@ class DatabaseService {
               name: ia['product_name'] ?? 'Menu Makanan',
               description: ia['description'] ?? '',
               price: unitPrice,
-              imageUrl: ia['image_url'] ?? 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80',
+              imageUrl:
+                  ia['image_url'] ??
+                  'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80',
               category: ia['category_name'] ?? 'Makanan',
             ),
             quantity: qty,
@@ -1726,7 +2193,8 @@ class DatabaseService {
           createdAt: DateTime.tryParse(a['ordered_at'] ?? '') ?? DateTime.now(),
           notes: a['buyer_note'],
           cancellationReason: a['cancellation_reason'],
-          isStockDeducted: (int.tryParse(a['is_stock_deducted'] ?? '0') ?? 0) == 1,
+          isStockDeducted:
+              (int.tryParse(a['is_stock_deducted'] ?? '0') ?? 0) == 1,
         ),
       );
     }
@@ -1779,7 +2247,11 @@ class DatabaseService {
     }
   }
 
-  Future<bool> cancelOrder({required String orderCode, required String reason, required int buyerId}) async {
+  Future<bool> cancelOrder({
+    required String orderCode,
+    required String reason,
+    required int buyerId,
+  }) async {
     if (_conn == null || !_conn!.connected) return false;
     try {
       await _conn!.execute(
@@ -1793,7 +2265,10 @@ class DatabaseService {
     }
   }
 
-  Future<bool> confirmOrderReceived({required String orderCode, required int buyerId}) async {
+  Future<bool> confirmOrderReceived({
+    required String orderCode,
+    required int buyerId,
+  }) async {
     if (_conn == null || !_conn!.connected) return false;
     try {
       await _conn!.execute(
@@ -1812,7 +2287,11 @@ class DatabaseService {
     }
   }
 
-  Future<bool> sellerUpdateOrderStatus({required String orderCode, required OrderStatus status, required int storeId}) async {
+  Future<bool> sellerUpdateOrderStatus({
+    required String orderCode,
+    required OrderStatus status,
+    required int storeId,
+  }) async {
     if (_conn == null || !_conn!.connected) return false;
     try {
       if (status == OrderStatus.readyForPickupOrDelivery) {
@@ -1864,7 +2343,8 @@ class DatabaseService {
         if (orderRes.rows.isNotEmpty) {
           final oRow = orderRes.rows.first.assoc();
           final oId = int.tryParse(oRow['order_id'] ?? '0') ?? 0;
-          final isDeducted = (int.tryParse(oRow['is_deducted'] ?? '0') ?? 0) == 1;
+          final isDeducted =
+              (int.tryParse(oRow['is_deducted'] ?? '0') ?? 0) == 1;
           if (isDeducted) {
             await _conn!.execute(
               'UPDATE products p JOIN order_items oi ON p.product_id = oi.product_id '
@@ -1925,10 +2405,15 @@ class DatabaseService {
       await _migrateTables();
       final photo = (storeLogoUrl != null && storeLogoUrl.trim().isNotEmpty)
           ? storeLogoUrl.trim()
-          : ((storePhoto != null && storePhoto.trim().isNotEmpty) ? storePhoto.trim() : null);
-      final banner = (storeBannerUrl != null && storeBannerUrl.trim().isNotEmpty)
+          : ((storePhoto != null && storePhoto.trim().isNotEmpty)
+                ? storePhoto.trim()
+                : null);
+      final banner =
+          (storeBannerUrl != null && storeBannerUrl.trim().isNotEmpty)
           ? storeBannerUrl.trim()
-          : ((bannerPhoto != null && bannerPhoto.trim().isNotEmpty) ? bannerPhoto.trim() : null);
+          : ((bannerPhoto != null && bannerPhoto.trim().isNotEmpty)
+                ? bannerPhoto.trim()
+                : null);
 
       if (storeId != null) {
         await _conn!.execute(
@@ -1965,7 +2450,9 @@ class DatabaseService {
         {
           'name': sellerName.trim(),
           'phone': phoneNumber.trim(),
-          'photo': (avatarUrl != null && avatarUrl.trim().isNotEmpty) ? avatarUrl.trim() : null,
+          'photo': (avatarUrl != null && avatarUrl.trim().isNotEmpty)
+              ? avatarUrl.trim()
+              : null,
           'userId': userId,
         },
       );
@@ -1994,8 +2481,10 @@ class DatabaseService {
         buyerName: 'Hafidz Ahmad',
         otherPartyName: 'Danus SIFO Mandiri',
         otherPartySubtitle: 'Fakultas Ilmu Komputer (FIK) • Stan Mandiri',
-        otherPartyAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
-        lastMessage: 'Halo kak! Mau tanya apakah ayam geprek sambal bawang masih ready?',
+        otherPartyAvatar:
+            'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
+        lastMessage:
+            'Halo kak! Mau tanya apakah ayam geprek sambal bawang masih ready?',
         lastMessageAt: DateTime.now().subtract(const Duration(minutes: 10)),
         orderId: 'ORD-20261017-001',
         unreadCount: 0,
@@ -2009,7 +2498,8 @@ class DatabaseService {
         conversationId: 1,
         senderId: 'user_1',
         senderName: 'Hafidz Ahmad',
-        message: 'Halo kak! Mau tanya apakah ayam geprek sambal bawang masih ready?',
+        message:
+            'Halo kak! Mau tanya apakah ayam geprek sambal bawang masih ready?',
         timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
         isMe: false,
         orderId: 'ORD-20261017-001',
@@ -2021,7 +2511,8 @@ class DatabaseService {
         conversationId: 1,
         senderId: 'user_2',
         senderName: 'Danus SIFO Mandiri',
-        message: 'Halo Hafidz! Masih ready fresh kak, silakan diorder langsung yaa!',
+        message:
+            'Halo Hafidz! Masih ready fresh kak, silakan diorder langsung yaa!',
         timestamp: DateTime.now().subtract(const Duration(minutes: 8)),
         isMe: false,
         orderId: 'ORD-20261017-001',
@@ -2034,7 +2525,9 @@ class DatabaseService {
     if (_conn == null || !_conn!.connected) {
       final ok = await connect();
       if (!ok) {
-        return _mockConversations.where((c) => c.buyerId == userId || c.sellerId == userId).toList();
+        return _mockConversations
+            .where((c) => c.buyerId == userId || c.sellerId == userId)
+            .toList();
       }
     }
     try {
@@ -2067,17 +2560,27 @@ class DatabaseService {
         final stStoreId = a['st_store_id']?.toString().trim() ?? '';
         final storeId = rawStoreId.isNotEmpty
             ? rawStoreId
-            : (stStoreId.isNotEmpty ? (stStoreId.startsWith('store_') ? stStoreId : 'store_$stStoreId') : 'store_1');
-        final storeName = a['store_name']?.isNotEmpty == true ? a['store_name']! : (a['c_store_name'] ?? 'Toko Danusan LuWe');
+            : (stStoreId.isNotEmpty
+                  ? (stStoreId.startsWith('store_')
+                        ? stStoreId
+                        : 'store_$stStoreId')
+                  : 'store_1');
+        final storeName = a['store_name']?.isNotEmpty == true
+            ? a['store_name']!
+            : (a['c_store_name'] ?? 'Toko Danusan LuWe');
         final buyerName = a['buyer_name'] ?? 'Mahasiswa UPN';
 
         final otherName = isMeBuyer ? storeName : buyerName;
         final otherSub = isMeBuyer
-            ? (a['store_location']?.isNotEmpty == true ? a['store_location']! : 'Stan Usaha Mandiri UPNVJT')
+            ? (a['store_location']?.isNotEmpty == true
+                  ? a['store_location']!
+                  : 'Stan Usaha Mandiri UPNVJT')
             : 'Pembeli Mahasiswa UPN';
         final otherAvatar = isMeBuyer
-            ? (a['seller_photo'] ?? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80')
-            : (a['buyer_photo'] ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80');
+            ? (a['seller_photo'] ??
+                  'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80')
+            : (a['buyer_photo'] ??
+                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80');
 
         final unread = int.tryParse(a['unread_cnt'] ?? '0') ?? 0;
 
@@ -2093,7 +2596,8 @@ class DatabaseService {
             otherPartySubtitle: otherSub,
             otherPartyAvatar: otherAvatar,
             lastMessage: a['last_msg'] ?? 'Percakapan baru dimulai',
-            lastMessageAt: DateTime.tryParse(a['last_msg_time'] ?? '') ?? DateTime.now(),
+            lastMessageAt:
+                DateTime.tryParse(a['last_msg_time'] ?? '') ?? DateTime.now(),
             orderId: a['order_id'],
             unreadCount: unread,
           ),
@@ -2101,7 +2605,9 @@ class DatabaseService {
       }
       return list;
     } catch (_) {
-      return _mockConversations.where((c) => c.buyerId == userId || c.sellerId == userId).toList();
+      return _mockConversations
+          .where((c) => c.buyerId == userId || c.sellerId == userId)
+          .toList();
     }
   }
 
@@ -2112,7 +2618,12 @@ class DatabaseService {
     }
     return _mockConversations.where((c) => c.buyerId == buyerId).map((c) {
       final unread = _mockMessages
-          .where((m) => m.conversationId == c.id && m.senderId != 'user_$buyerId' && !m.isRead)
+          .where(
+            (m) =>
+                m.conversationId == c.id &&
+                m.senderId != 'user_$buyerId' &&
+                !m.isRead,
+          )
           .length;
       return c.copyWith(
         otherPartyName: c.storeName.isNotEmpty ? c.storeName : c.otherPartyName,
@@ -2121,23 +2632,46 @@ class DatabaseService {
     }).toList();
   }
 
-  Future<List<ConversationModel>> fetchStoreConversations(String storeId, int sellerId) async {
+  Future<List<ConversationModel>> fetchStoreConversations(
+    String storeId,
+    int sellerId,
+  ) async {
     if (_conn != null && _conn!.connected) {
       final list = await fetchUserConversations(sellerId);
-      return list.where((c) => (storeId.isNotEmpty ? c.storeId == storeId : true) && c.sellerId == sellerId).toList();
+      return list
+          .where(
+            (c) =>
+                (storeId.isNotEmpty ? c.storeId == storeId : true) &&
+                c.sellerId == sellerId,
+          )
+          .toList();
     }
-    return _mockConversations.where((c) => (storeId.isNotEmpty ? c.storeId == storeId : true) && c.sellerId == sellerId).map((c) {
-      final unread = _mockMessages
-          .where((m) => m.conversationId == c.id && m.senderId != 'user_$sellerId' && !m.isRead)
-          .length;
-      return c.copyWith(
-        otherPartyName: c.buyerName.isNotEmpty ? c.buyerName : 'Pembeli Mahasiswa',
-        otherPartySubtitle: c.orderId != null && c.orderId!.isNotEmpty
-            ? 'Pesanan #${c.orderId}'
-            : 'Mahasiswa UPN "Veteran" Jatim',
-        unreadCount: unread,
-      );
-    }).toList();
+    return _mockConversations
+        .where(
+          (c) =>
+              (storeId.isNotEmpty ? c.storeId == storeId : true) &&
+              c.sellerId == sellerId,
+        )
+        .map((c) {
+          final unread = _mockMessages
+              .where(
+                (m) =>
+                    m.conversationId == c.id &&
+                    m.senderId != 'user_$sellerId' &&
+                    !m.isRead,
+              )
+              .length;
+          return c.copyWith(
+            otherPartyName: c.buyerName.isNotEmpty
+                ? c.buyerName
+                : 'Pembeli Mahasiswa',
+            otherPartySubtitle: c.orderId != null && c.orderId!.isNotEmpty
+                ? 'Pesanan #${c.orderId}'
+                : 'Mahasiswa UPN "Veteran" Jatim',
+            unreadCount: unread,
+          );
+        })
+        .toList();
   }
 
   Future<ConversationModel> getOrCreateConversation({
@@ -2163,7 +2697,9 @@ class DatabaseService {
         if (existing.rows.isNotEmpty) {
           final row = existing.rows.first.assoc();
           final cId = int.parse(row['conversation_id']!);
-          if (orderId != null && orderId.isNotEmpty && row['order_id'] != orderId) {
+          if (orderId != null &&
+              orderId.isNotEmpty &&
+              row['order_id'] != orderId) {
             await _conn!.execute(
               'UPDATE conversations SET order_id = :ord, last_message_at = CURRENT_TIMESTAMP WHERE conversation_id = :cId',
               {'ord': orderId, 'cId': cId},
@@ -2183,7 +2719,9 @@ class DatabaseService {
               'sName': storeName,
               'bName': buyerName,
               'ord': orderId ?? '',
-              'lastMsg': orderId != null ? 'Percakapan terkait pesanan #$orderId' : 'Percakapan baru dimulai',
+              'lastMsg': orderId != null
+                  ? 'Percakapan terkait pesanan #$orderId'
+                  : 'Percakapan baru dimulai',
             },
           );
           final newId = insertRes.lastInsertID.toInt();
@@ -2196,8 +2734,12 @@ class DatabaseService {
             buyerName: buyerName,
             otherPartyName: storeName,
             otherPartySubtitle: storeLocation ?? 'Stan Usaha Mandiri Kampus',
-            otherPartyAvatar: storeLogo ?? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
-            lastMessage: orderId != null ? 'Percakapan terkait pesanan #$orderId' : 'Percakapan baru dimulai',
+            otherPartyAvatar:
+                storeLogo ??
+                'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
+            lastMessage: orderId != null
+                ? 'Percakapan terkait pesanan #$orderId'
+                : 'Percakapan baru dimulai',
             lastMessageAt: DateTime.now(),
             orderId: orderId,
             unreadCount: 0,
@@ -2211,16 +2753,24 @@ class DatabaseService {
 
     // 2. Mock / In-memory fallback
     final existingIdx = _mockConversations.indexWhere(
-      (c) => c.buyerId == buyerId && (storeId.isNotEmpty ? c.storeId == storeId : c.sellerId == sellerId),
+      (c) =>
+          c.buyerId == buyerId &&
+          (storeId.isNotEmpty ? c.storeId == storeId : c.sellerId == sellerId),
     );
     if (existingIdx != -1) {
       final existing = _mockConversations[existingIdx];
-      final targetStoreId = existing.storeId.isNotEmpty ? existing.storeId : storeId;
-      if ((orderId != null && orderId.isNotEmpty && existing.orderId != orderId) ||
+      final targetStoreId = existing.storeId.isNotEmpty
+          ? existing.storeId
+          : storeId;
+      if ((orderId != null &&
+              orderId.isNotEmpty &&
+              existing.orderId != orderId) ||
           (existing.storeId.isEmpty && storeId.isNotEmpty)) {
         final updated = existing.copyWith(
           storeId: targetStoreId,
-          orderId: (orderId != null && orderId.isNotEmpty) ? orderId : existing.orderId,
+          orderId: (orderId != null && orderId.isNotEmpty)
+              ? orderId
+              : existing.orderId,
           lastMessageAt: DateTime.now(),
         );
         _mockConversations[existingIdx] = updated;
@@ -2231,7 +2781,8 @@ class DatabaseService {
 
     final newId = _mockConversations.isEmpty
         ? 1
-        : (_mockConversations.map((c) => c.id).reduce((a, b) => a > b ? a : b) + 1);
+        : (_mockConversations.map((c) => c.id).reduce((a, b) => a > b ? a : b) +
+              1);
 
     final newConvo = ConversationModel(
       id: newId,
@@ -2242,8 +2793,12 @@ class DatabaseService {
       buyerName: buyerName,
       otherPartyName: storeName,
       otherPartySubtitle: storeLocation ?? 'Stan Usaha Mandiri Kampus',
-      otherPartyAvatar: storeLogo ?? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
-      lastMessage: orderId != null ? 'Percakapan terkait pesanan #$orderId' : 'Percakapan baru dimulai',
+      otherPartyAvatar:
+          storeLogo ??
+          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
+      lastMessage: orderId != null
+          ? 'Percakapan terkait pesanan #$orderId'
+          : 'Percakapan baru dimulai',
       lastMessageAt: DateTime.now(),
       orderId: orderId,
       unreadCount: 0,
@@ -2252,10 +2807,17 @@ class DatabaseService {
     return newConvo;
   }
 
-  Future<List<ChatMessageModel>> fetchMessages(int conversationId, int currentUserId) async {
+  Future<List<ChatMessageModel>> fetchMessages(
+    int conversationId,
+    int currentUserId,
+  ) async {
     // Security Guard: currentUserId must be buyer or seller in this conversation
-    final convo = _mockConversations.where((c) => c.id == conversationId).firstOrNull;
-    if (convo != null && convo.buyerId != currentUserId && convo.sellerId != currentUserId) {
+    final convo = _mockConversations
+        .where((c) => c.id == conversationId)
+        .firstOrNull;
+    if (convo != null &&
+        convo.buyerId != currentUserId &&
+        convo.sellerId != currentUserId) {
       return [];
     }
 
@@ -2286,7 +2848,8 @@ class DatabaseService {
               senderId: 'user_$senderId',
               senderName: a['full_name'] ?? 'Pengguna',
               message: a['message_text'] ?? '',
-              timestamp: DateTime.tryParse(a['sent_at'] ?? '') ?? DateTime.now(),
+              timestamp:
+                  DateTime.tryParse(a['sent_at'] ?? '') ?? DateTime.now(),
               isMe: isMe,
               orderId: a['order_id'],
               isRead: (a['is_read'] ?? '0') == '1',
@@ -2297,7 +2860,9 @@ class DatabaseService {
       } catch (_) {}
     }
 
-    return _mockMessages.where((m) => m.conversationId == conversationId).map((m) {
+    return _mockMessages.where((m) => m.conversationId == conversationId).map((
+      m,
+    ) {
       return m.copyWith(isMe: m.senderId == 'user_$currentUserId');
     }).toList();
   }
@@ -2345,7 +2910,9 @@ class DatabaseService {
           isRead: false,
         );
         _mockMessages.add(dbMsg);
-        final idx = _mockConversations.indexWhere((c) => c.id == conversationId);
+        final idx = _mockConversations.indexWhere(
+          (c) => c.id == conversationId,
+        );
         if (idx != -1) {
           final existing = _mockConversations[idx];
           _mockConversations[idx] = existing.copyWith(
@@ -2360,7 +2927,10 @@ class DatabaseService {
 
     final newMsgId = _mockMessages.isEmpty
         ? 1
-        : (_mockMessages.map((m) => m.dbMessageId ?? 0).reduce((a, b) => a > b ? a : b) + 1);
+        : (_mockMessages
+                  .map((m) => m.dbMessageId ?? 0)
+                  .reduce((a, b) => a > b ? a : b) +
+              1);
 
     final newMsg = ChatMessageModel(
       id: 'msg_$newMsgId',
@@ -2389,7 +2959,10 @@ class DatabaseService {
     return newMsg;
   }
 
-  Future<void> markConversationAsRead(int conversationId, int readerUserId) async {
+  Future<void> markConversationAsRead(
+    int conversationId,
+    int readerUserId,
+  ) async {
     if (_conn != null && _conn!.connected) {
       try {
         await _conn!.execute(
@@ -2408,7 +2981,9 @@ class DatabaseService {
 
     final idx = _mockConversations.indexWhere((c) => c.id == conversationId);
     if (idx != -1) {
-      _mockConversations[idx] = _mockConversations[idx].copyWith(unreadCount: 0);
+      _mockConversations[idx] = _mockConversations[idx].copyWith(
+        unreadCount: 0,
+      );
     }
   }
 
@@ -2417,7 +2992,12 @@ class DatabaseService {
     final convos = _mockConversations.where((c) => c.buyerId == buyerId);
     for (final c in convos) {
       total += _mockMessages
-          .where((m) => m.conversationId == c.id && m.senderId != 'user_$buyerId' && !m.isRead)
+          .where(
+            (m) =>
+                m.conversationId == c.id &&
+                m.senderId != 'user_$buyerId' &&
+                !m.isRead,
+          )
           .length;
     }
     return total;
@@ -2425,10 +3005,17 @@ class DatabaseService {
 
   int getUnreadCountForStore(String storeId, int sellerId) {
     int total = 0;
-    final convos = _mockConversations.where((c) => c.storeId == storeId || c.sellerId == sellerId);
+    final convos = _mockConversations.where(
+      (c) => c.storeId == storeId || c.sellerId == sellerId,
+    );
     for (final c in convos) {
       total += _mockMessages
-          .where((m) => m.conversationId == c.id && m.senderId != 'user_$sellerId' && !m.isRead)
+          .where(
+            (m) =>
+                m.conversationId == c.id &&
+                m.senderId != 'user_$sellerId' &&
+                !m.isRead,
+          )
           .length;
     }
     return total;
@@ -2481,7 +3068,10 @@ class DatabaseService {
     if (_conn == null || !_conn!.connected) return false;
     try {
       if (isPrimary) {
-        await _conn!.execute('UPDATE delivery_locations SET is_primary = 0 WHERE user_id = :userId', {'userId': userId});
+        await _conn!.execute(
+          'UPDATE delivery_locations SET is_primary = 0 WHERE user_id = :userId',
+          {'userId': userId},
+        );
       }
       await _conn!.execute(
         'INSERT INTO delivery_locations (user_id, title, area_name, detail_address, delivery_note, is_primary) '
@@ -2513,7 +3103,10 @@ class DatabaseService {
     if (_conn == null || !_conn!.connected) return false;
     try {
       if (isPrimary) {
-        await _conn!.execute('UPDATE delivery_locations SET is_primary = 0 WHERE user_id = :userId', {'userId': userId});
+        await _conn!.execute(
+          'UPDATE delivery_locations SET is_primary = 0 WHERE user_id = :userId',
+          {'userId': userId},
+        );
       }
       await _conn!.execute(
         'UPDATE delivery_locations SET title = :title, area_name = :area, detail_address = :detail, delivery_note = :note, is_primary = :isPrimary '
@@ -2550,13 +3143,20 @@ class DatabaseService {
   Future<bool> setPrimaryDeliveryLocation(int locationId, int userId) async {
     if (_conn == null || !_conn!.connected) return false;
     try {
-      await _conn!.execute('UPDATE delivery_locations SET is_primary = 0 WHERE user_id = :userId', {'userId': userId});
-      await _conn!.execute('UPDATE delivery_locations SET is_primary = 1 WHERE location_id = :id AND user_id = :userId', {'id': locationId, 'userId': userId});
+      await _conn!.execute(
+        'UPDATE delivery_locations SET is_primary = 0 WHERE user_id = :userId',
+        {'userId': userId},
+      );
+      await _conn!.execute(
+        'UPDATE delivery_locations SET is_primary = 1 WHERE location_id = :id AND user_id = :userId',
+        {'id': locationId, 'userId': userId},
+      );
       return true;
     } catch (_) {
       return false;
     }
   }
+
   UserModel _mapRowToUserModel(Map<String, String?> row) {
     final userId = int.tryParse(row['user_id'] ?? '0') ?? 0;
     final storeId = int.tryParse(row['store_id'] ?? '0');
@@ -2572,7 +3172,9 @@ class DatabaseService {
     } else if (vStatusStr == 'ditolak') {
       vStatus = StoreVerificationStatus.rejected;
     } else {
-      vStatus = storeId != null ? StoreVerificationStatus.pending : StoreVerificationStatus.none;
+      vStatus = storeId != null
+          ? StoreVerificationStatus.pending
+          : StoreVerificationStatus.none;
     }
 
     return UserModel(
@@ -2586,7 +3188,8 @@ class DatabaseService {
       studyProgram: (row['user_type'] ?? 'Mahasiswa').toUpperCase(),
       phoneNumber: row['phone'] ?? '',
       role: role,
-      avatarUrl: row['profile_photo'] ??
+      avatarUrl:
+          row['profile_photo'] ??
           (role == UserRole.seller
               ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'
               : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'),
@@ -2601,5 +3204,170 @@ class DatabaseService {
       rejectionReason: row['rejection_reason'],
       userType: row['user_type'] ?? 'mahasiswa',
     );
+  }
+
+  /// Reporting queries strictly scoped to the current seller's store and
+  /// completed valid orders (`order_status = 'selesai'`), with distinct SQL
+  /// GROUP BY aggregations for Summary Table, Bar Chart, Line Chart, and Donut Chart.
+  Future<ReportingResult> fetchReporting(ReportFilters filters) async {
+    if (filters.storeId == null) return ReportingResult.empty;
+
+    if (_conn == null || !_conn!.connected) {
+      final ok = await connect();
+      if (!ok) return ReportingResult.empty;
+    }
+
+    final tableGroupingSql = <ReportGrouping, String>{
+      ReportGrouping.day: "DATE_FORMAT(o.ordered_at, '%Y-%m-%d')",
+      ReportGrouping.week: "DATE_FORMAT(o.ordered_at, '%x-W%v')",
+      ReportGrouping.month: "DATE_FORMAT(o.ordered_at, '%Y-%m')",
+      ReportGrouping.product: "COALESCE(p.product_name, oi.product_name)",
+      ReportGrouping.category: "COALESCE(c.category_name, 'Uncategorized')",
+    };
+
+    final barGroupingSql = <BarChartDimension, String>{
+      BarChartDimension.product: "COALESCE(p.product_name, oi.product_name)",
+      BarChartDimension.category: "COALESCE(c.category_name, 'Uncategorized')",
+    };
+
+    final trendGroupingSql = <TrendPeriod, String>{
+      TrendPeriod.day: "DATE_FORMAT(o.ordered_at, '%Y-%m-%d')",
+      TrendPeriod.week: "DATE_FORMAT(o.ordered_at, '%x-W%v')",
+      TrendPeriod.month: "DATE_FORMAT(o.ordered_at, '%Y-%m')",
+    };
+
+    final pieGroupingSql = <PieChartDimension, String>{
+      PieChartDimension.category: "COALESCE(c.category_name, 'Uncategorized')",
+      PieChartDimension.product: "COALESCE(p.product_name, oi.product_name)",
+    };
+
+    String sqlDate(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} 00:00:00';
+    final endExclusive = filters.endDate.add(const Duration(days: 1));
+
+    final where = <String>[
+      'o.store_id = :storeId',
+      "o.order_status = 'selesai'",
+      'o.ordered_at >= :startDate',
+      'o.ordered_at < :endDate',
+    ];
+    final params = <String, dynamic>{
+      'storeId': filters.storeId,
+      'startDate': sqlDate(filters.startDate),
+      'endDate': sqlDate(endExclusive),
+    };
+    if (filters.category != null && filters.category!.isNotEmpty) {
+      where.add('c.category_name = :category');
+      params['category'] = filters.category;
+    }
+    final whereClause = where.join(' AND ');
+
+    List<ReportRow> mapRows(IResultSet rs) {
+      return rs.rows.map((row) {
+        final data = row.assoc();
+        return ReportRow(
+          label: data['group_label'] ?? 'Unknown',
+          orderCount: int.tryParse(data['order_count'] ?? '0') ?? 0,
+          itemCount: int.tryParse(data['item_count'] ?? '0') ?? 0,
+          revenue: double.tryParse(data['revenue'] ?? '0') ?? 0,
+          averageItemPrice:
+              double.tryParse(data['average_item_price'] ?? '0') ?? 0,
+        );
+      }).toList();
+    }
+
+    Future<List<ReportRow>> runGroupedQuery({
+      required String groupExpression,
+      required String orderBy,
+      int? limit,
+    }) async {
+      final limitClause = limit != null ? 'LIMIT $limit' : '';
+      final rs = await _conn!.execute('''
+        SELECT $groupExpression AS group_label,
+               COUNT(DISTINCT o.order_id) AS order_count,
+               COALESCE(SUM(oi.quantity), 0) AS item_count,
+               COALESCE(SUM(oi.line_total), 0) AS revenue,
+               COALESCE(AVG(oi.unit_price), 0) AS average_item_price
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.order_id
+        LEFT JOIN products p ON p.product_id = oi.product_id
+        LEFT JOIN categories c ON c.category_id = p.category_id
+        WHERE $whereClause
+        GROUP BY $groupExpression
+        ORDER BY $orderBy
+        $limitClause
+      ''', params);
+      return mapRows(rs);
+    }
+
+    try {
+      final isTimeTable =
+          filters.grouping == ReportGrouping.day ||
+          filters.grouping == ReportGrouping.week ||
+          filters.grouping == ReportGrouping.month;
+
+      // 1. Summary Table aggregation (strictly this store)
+      final tableRows = await runGroupedQuery(
+        groupExpression: tableGroupingSql[filters.grouping]!,
+        orderBy: isTimeTable
+            ? 'MIN(o.ordered_at) ASC, group_label ASC'
+            : 'revenue DESC, group_label ASC',
+      );
+
+      // 2. Bar Chart aggregation (Menu Item / Category, strictly this store)
+      final barRows = await runGroupedQuery(
+        groupExpression: barGroupingSql[filters.barDimension]!,
+        orderBy: 'revenue DESC, group_label ASC',
+        limit: 8,
+      );
+
+      // 3. Line Chart time-series aggregation (Day / Week / Month, strictly this store)
+      final trendRows = await runGroupedQuery(
+        groupExpression: trendGroupingSql[filters.trendPeriod]!,
+        orderBy: 'MIN(o.ordered_at) ASC, group_label ASC',
+      );
+
+      // 4. Pie/Donut Chart proportion aggregation (Category / Menu Item, strictly this store)
+      final pieRows = await runGroupedQuery(
+        groupExpression: pieGroupingSql[filters.pieDimension]!,
+        orderBy: 'revenue DESC, group_label ASC',
+        limit: 8,
+      );
+
+      // 5. KPI Summary totals (strictly this store)
+      final summary = await _conn!.execute('''
+        SELECT COUNT(DISTINCT o.order_id) AS total_orders,
+               COALESCE(SUM(oi.quantity), 0) AS total_items,
+               COALESCE(SUM(oi.line_total), 0) AS total_revenue,
+               CASE
+                 WHEN COUNT(DISTINCT o.order_id) > 0
+                 THEN COALESCE(SUM(oi.line_total), 0) / COUNT(DISTINCT o.order_id)
+                 ELSE 0
+               END AS average_order_value
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.order_id
+        LEFT JOIN products p ON p.product_id = oi.product_id
+        LEFT JOIN categories c ON c.category_id = p.category_id
+        WHERE $whereClause
+      ''', params);
+      final totals = summary.rows.isEmpty
+          ? <String, String>{}
+          : summary.rows.first.assoc();
+
+      return ReportingResult(
+        rows: tableRows,
+        barRows: barRows,
+        trendRows: trendRows,
+        pieRows: pieRows,
+        totalOrders: int.tryParse(totals['total_orders'] ?? '0') ?? 0,
+        totalItems: int.tryParse(totals['total_items'] ?? '0') ?? 0,
+        totalRevenue: double.tryParse(totals['total_revenue'] ?? '0') ?? 0,
+        averageOrderValue:
+            double.tryParse(totals['average_order_value'] ?? '0') ?? 0,
+      );
+    } catch (e) {
+      debugPrint('[Reporting query error] $e');
+      return ReportingResult.empty;
+    }
   }
 }

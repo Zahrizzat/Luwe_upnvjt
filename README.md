@@ -171,6 +171,23 @@ flutter run
 
 Untuk menjalankan aplikasi pada browser atau desktop, pastikan target Flutter yang sesuai telah diaktifkan dan dikonfigurasi.
 
+## 📊 Dashboard & Data Reporting
+
+LuWe! menyediakan halaman **Dashboard & Data Reporting** khusus penjual untuk memantau performa transaksi selesai (`order_status = 'selesai'`) milik tokonya sendiri berdasarkan rentang tanggal dan kategori. Pengelompokan yang tersedia mencakup **Day**, **Week**, **Month**, **Menu Item**, dan **Category**. Setiap visualisasi menggunakan agregasi SQL terpisah (`SUM`, `COUNT(DISTINCT ...)`, `AVG`, `GROUP BY`) dengan join ke tabel `orders`, `order_items`, `products`, dan `categories` yang diisolasi berdasarkan `store_id` toko aktif:
+
+- **Comparison (Bar Chart):** membandingkan performa antar **Menu Item** atau **Category** dengan pilihan metrik **Revenue**, **Items Sold**, atau **Orders**.
+- **Trend (Line Chart):** menampilkan tren penjualan berdasarkan periode **Day**, **Week**, atau **Month** dengan pilihan metrik **Revenue**, **Orders**, atau **Items Sold**.
+- **Proportion / Share (Donut Chart):** menampilkan proporsi dan persentase kontribusi revenue berdasarkan **Category** atau **Menu Item**.
+- **Summary Table:** tabel ringkasan transaksi yang diperbarui secara dinamis mengikuti filter tanggal, kategori, dan pengelompokan yang dipilih.
+
+Database baru yang sesuai dengan struktur aplikasi tersedia di [`database/luwe_app_schema.sql`](./database/luwe_app_schema.sql). Jalankan script tersebut pada MySQL untuk membuat database `luwe_app_db`; aplikasi sudah diarahkan untuk memakai database baru ini sehingga `luwe_db` lama tidak diubah.
+
+> Penyesuaian skema: implementasi saat ini menggunakan `orders.store_id`, `orders.ordered_at`, `orders.order_status`, `order_items.line_total`, `order_items.quantity`, `products.product_name`, `products.category_id`, dan `categories.category_name`.
+
+### Tampilan Dashboard & Data Reporting
+
+![LuWe! Dashboard & Data Reporting](docs/dashboard.jpg)
+
 ## 🧪 Pengujian
 
 Pengujian dilakukan untuk memastikan fitur utama berjalan sesuai kebutuhan, antara lain:
