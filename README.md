@@ -180,7 +180,7 @@ LuWe! menyediakan halaman **Dashboard & Data Reporting** khusus penjual untuk me
 - **Proportion / Share (Donut Chart):** menampilkan proporsi dan persentase kontribusi revenue berdasarkan **Category** atau **Menu Item**.
 - **Summary Table:** tabel ringkasan transaksi yang diperbarui secara dinamis mengikuti filter tanggal, kategori, dan pengelompokan yang dipilih.
 
-Database baru yang sesuai dengan struktur aplikasi tersedia di [`database/luwe_app_schema.sql`](./database/luwe_app_schema.sql). Jalankan script tersebut pada MySQL untuk membuat database `luwe_app_db`; aplikasi sudah diarahkan untuk memakai database baru ini sehingga `luwe_db` lama tidak diubah.
+Skema database MySQL yang digunakan aplikasi tersedia di [`database/luwe_db.sql`](./database/luwe_db.sql) untuk database **`luwe_db`**. Jalankan script tersebut pada MySQL untuk menginisialisasi atau menyelaraskan seluruh tabel, indeks reporting, dan hak akses user aplikasi (`luwe`) pada `luwe_db`.
 
 > Penyesuaian skema: implementasi saat ini menggunakan `orders.store_id`, `orders.ordered_at`, `orders.order_status`, `order_items.line_total`, `order_items.quantity`, `products.product_name`, `products.category_id`, dan `categories.category_name`.
 

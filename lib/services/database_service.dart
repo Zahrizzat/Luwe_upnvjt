@@ -99,7 +99,7 @@ class DatabaseService {
           port: 3306,
           userName: cred.user,
           password: cred.password,
-          databaseName: 'luwe_app_db',
+          databaseName: 'luwe_db',
           secure: false,
         );
         await _conn!.connect();
@@ -111,7 +111,7 @@ class DatabaseService {
       } catch (e) {
         lastErr = e;
         debugPrint(
-          '[DatabaseService] Gagal koneksi (${cred.user}@luwe_app_db): $e',
+          '[DatabaseService] Gagal koneksi (${cred.user}@luwe_db): $e',
         );
       }
     }

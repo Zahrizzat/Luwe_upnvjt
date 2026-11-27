@@ -53,7 +53,7 @@ class _DataReportingScreenState extends State<DataReportingScreen> {
           _loading = false;
           _errorMessage = detail != null && detail.isNotEmpty
               ? 'Database belum terhubung: $detail'
-              : 'Database belum terhubung. Pastikan MySQL aktif dan database luwe_app_db tersedia.';
+              : 'Database belum terhubung. Pastikan MySQL aktif dan database luwe_db tersedia.';
         });
       }
       return;
@@ -197,7 +197,7 @@ class _DataReportingScreenState extends State<DataReportingScreen> {
               Expanded(
                 child: Text(
                   widget.state.isDbConnected
-                      ? 'Terhubung ke luwe_app_db • $storeName'
+                      ? 'Terhubung ke luwe_db • $storeName'
                       : 'Database belum terhubung',
                   style: TextStyle(
                     fontSize: 12,

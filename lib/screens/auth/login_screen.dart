@@ -205,7 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(width: 6),
                           Text(
                             dbConnected
-                                ? 'Database luwe_app_db Terhubung'
+                                ? 'Database luwe_db Terhubung'
                                 : 'Mode Offline Mock',
                             style: TextStyle(
                               fontSize: 11,
